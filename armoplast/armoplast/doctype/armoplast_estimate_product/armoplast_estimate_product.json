@@ -1,0 +1,443 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-11-16 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "line_id",
+  "line_status",
+  "item_group",
+  "product_family",
+  "description",
+  "image",
+  "attachments",
+  "spec_section",
+  "length_mm",
+  "width_mm",
+  "height_mm",
+  "spec_cb",
+  "material_spec",
+  "finish",
+  "engraving",
+  "color",
+  "other_specs",
+  "internal_notes",
+  "qty_section",
+  "quote_qty",
+  "sales_uom",
+  "stock_uom",
+  "uom_conversion_factor",
+  "bom_qty",
+  "identity_section",
+  "proposed_item_name",
+  "item_name_override",
+  "item_code",
+  "bom_no",
+  "scope_fingerprint",
+  "generation_action",
+  "prev_item_code",
+  "prev_bom_no",
+  "prev_fingerprint",
+  "pricing_section",
+  "pricing_mode",
+  "target_margin",
+  "markup",
+  "selling_rate",
+  "additional_cost",
+  "additional_cost_note",
+  "cost_cb",
+  "material_cost",
+  "wastage_cost",
+  "operation_cost",
+  "overhead_cost",
+  "batch_cost",
+  "unit_cost",
+  "unit_cost_sales_uom",
+  "unit_gp",
+  "gp_percent",
+  "markup_percent_actual",
+  "line_cost",
+  "line_amount",
+  "line_gp",
+  "has_missing_cost",
+  "validation_messages",
+  "currency"
+ ],
+ "fields": [
+  {
+   "fieldname": "line_id",
+   "fieldtype": "Data",
+   "in_list_view": 0,
+   "label": "Line ID",
+   "no_copy": 0,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "columns": 1,
+   "default": "Incomplete",
+   "fieldname": "line_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Line Status",
+   "options": "Incomplete\nReady\nNeeds Revision\nGenerated",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_group",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Group",
+   "options": "Item Group"
+  },
+  {
+   "fieldname": "product_family",
+   "fieldtype": "Data",
+   "label": "Product Family"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Text Editor",
+   "label": "Customer-visible Scope"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Reference Image / Drawing"
+  },
+  {
+   "description": "JSON list of {url, name}; the first image is the thumbnail",
+   "fieldname": "attachments",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Drawings & Files (JSON)"
+  },
+  {
+   "fieldname": "spec_section",
+   "fieldtype": "Section Break",
+   "label": "Specification"
+  },
+  {
+   "fieldname": "length_mm",
+   "fieldtype": "Float",
+   "label": "Length (mm)"
+  },
+  {
+   "fieldname": "width_mm",
+   "fieldtype": "Float",
+   "label": "Width (mm)"
+  },
+  {
+   "fieldname": "height_mm",
+   "fieldtype": "Float",
+   "label": "Height (mm)"
+  },
+  {
+   "fieldname": "spec_cb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "material_spec",
+   "fieldtype": "Data",
+   "label": "Material"
+  },
+  {
+   "fieldname": "finish",
+   "fieldtype": "Data",
+   "label": "Finish"
+  },
+  {
+   "fieldname": "engraving",
+   "fieldtype": "Data",
+   "label": "Engraving / Printing"
+  },
+  {
+   "fieldname": "color",
+   "fieldtype": "Data",
+   "label": "Color"
+  },
+  {
+   "fieldname": "other_specs",
+   "fieldtype": "Small Text",
+   "label": "Other Specifications"
+  },
+  {
+   "fieldname": "internal_notes",
+   "fieldtype": "Small Text",
+   "label": "Internal Manufacturing Instructions"
+  },
+  {
+   "fieldname": "qty_section",
+   "fieldtype": "Section Break",
+   "label": "Quantity & UOM"
+  },
+  {
+   "columns": 1,
+   "fieldname": "quote_qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Quotation Qty"
+  },
+  {
+   "fieldname": "sales_uom",
+   "fieldtype": "Link",
+   "label": "Selling UOM",
+   "options": "UOM"
+  },
+  {
+   "fieldname": "stock_uom",
+   "fieldtype": "Link",
+   "label": "Stock UOM",
+   "options": "UOM"
+  },
+  {
+   "default": "1",
+   "fieldname": "uom_conversion_factor",
+   "fieldtype": "Float",
+   "label": "Stock UOM per Selling UOM"
+  },
+  {
+   "default": "1",
+   "description": "Finished quantity (in stock UOM) produced by one BOM batch",
+   "fieldname": "bom_qty",
+   "fieldtype": "Float",
+   "label": "BOM Output Qty"
+  },
+  {
+   "fieldname": "identity_section",
+   "fieldtype": "Section Break",
+   "label": "Identity"
+  },
+  {
+   "fieldname": "proposed_item_name",
+   "fieldtype": "Data",
+   "label": "Proposed Item Name",
+   "read_only": 1
+  },
+  {
+   "description": "Restricted to the configured override role; audited",
+   "fieldname": "item_name_override",
+   "fieldtype": "Data",
+   "label": "Item Name Override"
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bom_no",
+   "fieldtype": "Link",
+   "label": "BOM",
+   "options": "BOM",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scope_fingerprint",
+   "fieldtype": "Data",
+   "label": "Scope Fingerprint",
+   "read_only": 1
+  },
+  {
+   "fieldname": "generation_action",
+   "fieldtype": "Data",
+   "label": "Generation Action",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prev_item_code",
+   "fieldtype": "Link",
+   "label": "Previous Revision Item",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prev_bom_no",
+   "fieldtype": "Link",
+   "label": "Previous Revision BOM",
+   "options": "BOM",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prev_fingerprint",
+   "fieldtype": "Data",
+   "label": "Previous Revision Fingerprint",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Pricing"
+  },
+  {
+   "default": "Target Margin",
+   "fieldname": "pricing_mode",
+   "fieldtype": "Select",
+   "label": "Pricing Mode",
+   "options": "Target Margin\nMarkup\nSelling Rate"
+  },
+  {
+   "fieldname": "target_margin",
+   "fieldtype": "Percent",
+   "label": "Target Margin %"
+  },
+  {
+   "fieldname": "markup",
+   "fieldtype": "Percent",
+   "label": "Markup %"
+  },
+  {
+   "columns": 1,
+   "fieldname": "selling_rate",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Selling Rate (per Selling UOM)",
+   "options": "currency"
+  },
+  {
+   "fieldname": "additional_cost",
+   "fieldtype": "Currency",
+   "label": "Additional Cost per BOM Batch",
+   "options": "currency"
+  },
+  {
+   "fieldname": "additional_cost_note",
+   "fieldtype": "Data",
+   "label": "Additional Cost Note"
+  },
+  {
+   "fieldname": "cost_cb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "material_cost",
+   "fieldtype": "Currency",
+   "label": "Material Cost (batch)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "wastage_cost",
+   "fieldtype": "Currency",
+   "label": "Wastage Allowance (batch)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "operation_cost",
+   "fieldtype": "Currency",
+   "label": "Operations Cost (batch)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "overhead_cost",
+   "fieldtype": "Currency",
+   "label": "Overhead (batch)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "batch_cost",
+   "fieldtype": "Currency",
+   "label": "Total Batch Cost",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit_cost",
+   "fieldtype": "Currency",
+   "label": "Est. Unit Cost (Stock UOM)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit_cost_sales_uom",
+   "fieldtype": "Currency",
+   "label": "Est. Unit Cost (Selling UOM)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit_gp",
+   "fieldtype": "Currency",
+   "label": "Est. Unit GP",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gp_percent",
+   "fieldtype": "Percent",
+   "label": "Est. GP %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "markup_percent_actual",
+   "fieldtype": "Percent",
+   "label": "Actual Markup %",
+   "read_only": 1
+  },
+  {
+   "fieldname": "line_cost",
+   "fieldtype": "Currency",
+   "label": "Est. Line Cost",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "line_amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Line Amount",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "line_gp",
+   "fieldtype": "Currency",
+   "label": "Est. Line GP",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "has_missing_cost",
+   "fieldtype": "Check",
+   "label": "Has Missing Cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "validation_messages",
+   "fieldtype": "Small Text",
+   "label": "Validation Messages",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  }
+ ],
+ "issingle": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-16 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Estimate Product",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

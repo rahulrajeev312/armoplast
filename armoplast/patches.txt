@@ -4,3 +4,6 @@
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
+armoplast.patches.v1.rename_superseded_to_revised
+armoplast.patches.v1.backfill_cost_split
+armoplast.patches.v1.backfill_quotation_submitted_on

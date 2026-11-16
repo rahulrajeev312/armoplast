@@ -1,249 +1,45 @@
 app_name = "armoplast"
 app_title = "Armoplast"
 app_publisher = "Armoplast"
-app_description = "Armoplast custom app"
+app_description = "Armoplast Smart Estimation: Opportunity -> Items, BOMs & draft Quotation"
 app_email = "ihgclaudepro@gmail.com"
 app_license = "mit"
 
-# Apps
-# ------------------
+# Standalone app: depends only on standard Frappe + ERPNext
+required_apps = ["frappe/erpnext"]
 
-# required_apps = []
+after_install = "armoplast.setup.install.after_install"
+after_migrate = "armoplast.setup.install.after_migrate"
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "armoplast",
-# 		"logo": "/assets/armoplast/logo.png",
-# 		"title": "Armoplast",
-# 		"route": "/armoplast",
-# 		"has_permission": "armoplast.api.permission.has_app_permission"
-# 	}
-# ]
+# The standard SO "Work Order" dialog prefills get_default_bom(); estimation rows prefill the quoted BOM
+override_whitelisted_methods = {
+	"erpnext.selling.doctype.sales_order.sales_order.get_work_order_items": "armoplast.overrides.sales_order.get_work_order_items",
+}
 
-# Includes in <head>
-# ------------------
+doc_events = {
+	"Quotation": {
+		"on_submit": "armoplast.estimation.report.stamp_submitted_on",
+	},
+	"Sales Order": {
+		"before_validate": "armoplast.estimation.manufacturing.pin_sales_order_boms",
+	},
+	"Work Order": {
+		"validate": "armoplast.estimation.manufacturing.validate_work_order_bom",
+	},
+}
 
-# include js, css files in header of desk.html
-# app_include_css = "/assets/armoplast/css/armoplast.css"
-# app_include_js = "/assets/armoplast/js/armoplast.js"
+doctype_js = {
+	"Opportunity": "public/js/opportunity.js",
+	"Quotation": "public/js/source_banner_quotation.js",
+	"Item": "public/js/source_banner_item.js",
+	"BOM": "public/js/source_banner_bom.js",
+}
 
-# include js, css files in header of web template
-# web_include_css = "/assets/armoplast/css/armoplast.css"
-# web_include_js = "/assets/armoplast/js/armoplast.js"
+override_doctype_dashboards = {
+	"Opportunity": "armoplast.estimation.dashboards.opportunity_dashboard",
+}
 
-# include custom scss in every website theme (without file extension ".scss")
-# website_theme_scss = "armoplast/public/scss/website"
-
-# include js, css files in header of web form
-# webform_include_js = {"doctype": "public/js/doctype.js"}
-# webform_include_css = {"doctype": "public/css/doctype.css"}
-
-# include js in page
-# page_js = {"page" : "public/js/file.js"}
-
-# include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
-# doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
-# doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
-
-# Svg Icons
-# ------------------
-# include app icons in desk
-# app_include_icons = "armoplast/public/icons.svg"
-
-# Home Pages
-# ----------
-
-# application home page (will override Website Settings)
-# home_page = "login"
-
-# website user home page (by Role)
-# role_home_page = {
-# 	"Role": "home_page"
-# }
-
-# Generators
-# ----------
-
-# automatically create page for each record of this doctype
-# website_generators = ["Web Page"]
-
-# Jinja
-# ----------
-
-# add methods and filters to jinja environment
-# jinja = {
-# 	"methods": "armoplast.utils.jinja_methods",
-# 	"filters": "armoplast.utils.jinja_filters"
-# }
-
-# Installation
-# ------------
-
-# before_install = "armoplast.install.before_install"
-# after_install = "armoplast.install.after_install"
-
-# Uninstallation
-# ------------
-
-# before_uninstall = "armoplast.uninstall.before_uninstall"
-# after_uninstall = "armoplast.uninstall.after_uninstall"
-
-# Integration Setup
-# ------------------
-# To set up dependencies/integrations with other apps
-# Name of the app being installed is passed as an argument
-
-# before_app_install = "armoplast.utils.before_app_install"
-# after_app_install = "armoplast.utils.after_app_install"
-
-# Integration Cleanup
-# -------------------
-# To clean up dependencies/integrations with other apps
-# Name of the app being uninstalled is passed as an argument
-
-# before_app_uninstall = "armoplast.utils.before_app_uninstall"
-# after_app_uninstall = "armoplast.utils.after_app_uninstall"
-
-# Desk Notifications
-# ------------------
-# See frappe.core.notifications.get_notification_config
-
-# notification_config = "armoplast.notifications.get_notification_config"
-
-# Permissions
-# -----------
-# Permissions evaluated in scripted ways
-
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
-
-# DocType Class
-# ---------------
-# Override standard doctype classes
-
-# override_doctype_class = {
-# 	"ToDo": "custom_app.overrides.CustomToDo"
-# }
-
-# Document Events
-# ---------------
-# Hook on document methods and events
-
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
-
-# Scheduled Tasks
-# ---------------
-
-# scheduler_events = {
-# 	"all": [
-# 		"armoplast.tasks.all"
-# 	],
-# 	"daily": [
-# 		"armoplast.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"armoplast.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"armoplast.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"armoplast.tasks.monthly"
-# 	],
-# }
-
-# Testing
-# -------
-
-# before_tests = "armoplast.install.before_tests"
-
-# Overriding Methods
-# ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "armoplast.event.get_events"
-# }
-#
-# each overriding function accepts a `data` argument;
-# generated from the base implementation of the doctype dashboard,
-# along with any modifications made in other Frappe apps
-# override_doctype_dashboards = {
-# 	"Task": "armoplast.task.get_dashboard_data"
-# }
-
-# exempt linked doctypes from being automatically cancelled
-#
-# auto_cancel_exempted_doctypes = ["Auto Repeat"]
-
-# Ignore links to specified DocTypes when deleting documents
-# -----------------------------------------------------------
-
-# ignore_links_on_delete = ["Communication", "ToDo"]
-
-# Request Events
-# ----------------
-# before_request = ["armoplast.utils.before_request"]
-# after_request = ["armoplast.utils.after_request"]
-
-# Job Events
-# ----------
-# before_job = ["armoplast.utils.before_job"]
-# after_job = ["armoplast.utils.after_job"]
-
-# User Data Protection
-# --------------------
-
-# user_data_fields = [
-# 	{
-# 		"doctype": "{doctype_1}",
-# 		"filter_by": "{filter_by}",
-# 		"redact_fields": ["{field_1}", "{field_2}"],
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_2}",
-# 		"filter_by": "{filter_by}",
-# 		"partial": 1,
-# 	},
-# 	{
-# 		"doctype": "{doctype_3}",
-# 		"strict": False,
-# 	},
-# 	{
-# 		"doctype": "{doctype_4}"
-# 	}
-# ]
-
-# Authentication and authorization
-# --------------------------------
-
-# auth_hooks = [
-# 	"armoplast.auth.validate"
-# ]
-
-# Automatically update python controller files with type annotations for this app.
-# export_python_type_annotations = True
-
-# default_log_clearing_doctypes = {
-# 	"Logging DocType Name": 30  # days to retain logs
-# }
-
-# Translation
-# ------------
-# List of apps whose translatable strings should be excluded from this app's translations.
-# ignore_translatable_strings_from = []
-
+# keep next year's naming-series counters ready (avoids first-number deadlocks under concurrency)
+scheduler_events = {
+	"daily": ["armoplast.setup.install.ensure_series"],
+}

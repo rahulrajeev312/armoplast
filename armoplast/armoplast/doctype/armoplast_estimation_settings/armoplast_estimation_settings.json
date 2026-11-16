@@ -1,0 +1,325 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-11-16 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "rates_section",
+  "material_rate_source",
+  "rate_price_list",
+  "fallback_rate_source",
+  "rate_stale_days",
+  "cb_rates",
+  "rate_override_role",
+  "name_override_role",
+  "pricing_section",
+  "default_pricing_mode",
+  "default_target_margin",
+  "default_markup",
+  "min_margin_warning",
+  "block_below_cost",
+  "cb_pricing",
+  "enable_wastage",
+  "enable_overhead",
+  "overhead_percent",
+  "rounding_increment",
+  "rounding_method",
+  "show_currency_code",
+  "item_section",
+  "allowed_item_groups",
+  "item_code_series",
+  "item_name_max_length",
+  "default_stock_uom",
+  "raw_material_item_group",
+  "default_fg_warehouse",
+  "cb_item",
+  "bom_submit_policy",
+  "reuse_identical_scopes",
+  "scope_change_policy",
+  "require_operations",
+  "quote_section",
+  "quotation_validity_days",
+  "default_selling_price_list",
+  "default_terms",
+  "cb_quote",
+  "include_specs_in_quote",
+  "include_internal_notes_in_quote"
+ ],
+ "fields": [
+  {
+   "fieldname": "rates_section",
+   "fieldtype": "Section Break",
+   "label": "Estimation Rates"
+  },
+  {
+   "default": "Price List",
+   "fieldname": "material_rate_source",
+   "fieldtype": "Select",
+   "label": "Material Rate Source",
+   "options": "Price List\nValuation Rate\nLast Purchase Rate"
+  },
+  {
+   "depends_on": "eval:doc.material_rate_source=='Price List' || doc.fallback_rate_source=='Price List'",
+   "fieldname": "rate_price_list",
+   "fieldtype": "Link",
+   "label": "Estimation (Buying) Price List",
+   "options": "Price List"
+  },
+  {
+   "default": "Valuation Rate",
+   "fieldname": "fallback_rate_source",
+   "fieldtype": "Select",
+   "label": "Fallback Rate Source",
+   "options": "\nPrice List\nValuation Rate\nLast Purchase Rate"
+  },
+  {
+   "default": "90",
+   "fieldname": "rate_stale_days",
+   "fieldtype": "Int",
+   "label": "Warn When Rate Older Than (days)"
+  },
+  {
+   "fieldname": "cb_rates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Armoplast Estimation Manager",
+   "fieldname": "rate_override_role",
+   "fieldtype": "Link",
+   "label": "Manual Rate Override Role",
+   "options": "Role"
+  },
+  {
+   "default": "Armoplast Estimation Manager",
+   "fieldname": "name_override_role",
+   "fieldtype": "Link",
+   "label": "Item Name Override Role",
+   "options": "Role"
+  },
+  {
+   "fieldname": "pricing_section",
+   "fieldtype": "Section Break",
+   "label": "Costing & Pricing"
+  },
+  {
+   "default": "Target Margin",
+   "fieldname": "default_pricing_mode",
+   "fieldtype": "Select",
+   "label": "Default Pricing Mode",
+   "options": "Target Margin\nMarkup\nSelling Rate"
+  },
+  {
+   "default": "30",
+   "fieldname": "default_target_margin",
+   "fieldtype": "Percent",
+   "label": "Default Target Margin %"
+  },
+  {
+   "default": "40",
+   "fieldname": "default_markup",
+   "fieldtype": "Percent",
+   "label": "Default Markup %"
+  },
+  {
+   "default": "15",
+   "fieldname": "min_margin_warning",
+   "fieldtype": "Percent",
+   "label": "Warn Below Margin %"
+  },
+  {
+   "default": "1",
+   "fieldname": "block_below_cost",
+   "fieldtype": "Check",
+   "label": "Block Selling Below Estimated Cost"
+  },
+  {
+   "fieldname": "cb_pricing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "enable_wastage",
+   "fieldtype": "Check",
+   "label": "Enable Material Wastage Allowance"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_overhead",
+   "fieldtype": "Check",
+   "label": "Enable Overhead"
+  },
+  {
+   "depends_on": "enable_overhead",
+   "fieldname": "overhead_percent",
+   "fieldtype": "Percent",
+   "label": "Overhead % of Base Cost"
+  },
+  {
+   "default": "0",
+   "description": "0 = currency precision; e.g. 0.05, 1, 5",
+   "fieldname": "rounding_increment",
+   "fieldtype": "Float",
+   "label": "Round Selling Rate To"
+  },
+  {
+   "default": "Nearest",
+   "fieldname": "rounding_method",
+   "fieldtype": "Select",
+   "label": "Rounding Method",
+   "options": "Nearest\nUp"
+  },
+  {
+   "default": "1",
+   "fieldname": "show_currency_code",
+   "fieldtype": "Check",
+   "label": "Show Currency Code (AED 1.00) instead of Symbol"
+  },
+  {
+   "fieldname": "item_section",
+   "fieldtype": "Section Break",
+   "label": "Items & BOMs"
+  },
+  {
+   "description": "Empty = any non-group Item Group",
+   "fieldname": "allowed_item_groups",
+   "fieldtype": "Table MultiSelect",
+   "label": "Allowed Finished-Goods Item Groups",
+   "options": "Armoplast Allowed Item Group"
+  },
+  {
+   "default": "ARM-FG-.YYYY.-.#####",
+   "fieldname": "item_code_series",
+   "fieldtype": "Data",
+   "label": "Item Code Series"
+  },
+  {
+   "default": "140",
+   "fieldname": "item_name_max_length",
+   "fieldtype": "Int",
+   "label": "Item Name Max Length"
+  },
+  {
+   "default": "Nos",
+   "fieldname": "default_stock_uom",
+   "fieldtype": "Link",
+   "label": "Default Stock UOM",
+   "options": "UOM"
+  },
+  {
+   "description": "The material picker searches this group first; users can switch to all items",
+   "fieldname": "raw_material_item_group",
+   "fieldtype": "Link",
+   "label": "Raw Material Item Group (picker default)",
+   "options": "Item Group"
+  },
+  {
+   "fieldname": "default_fg_warehouse",
+   "fieldtype": "Link",
+   "label": "Default Finished Goods Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "fieldname": "cb_item",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Submit if Permitted",
+   "fieldname": "bom_submit_policy",
+   "fieldtype": "Select",
+   "label": "BOM Submission",
+   "options": "Submit if Permitted\nKeep Draft"
+  },
+  {
+   "default": "1",
+   "fieldname": "reuse_identical_scopes",
+   "fieldtype": "Check",
+   "label": "Reuse Item/BOM for Identical Scopes"
+  },
+  {
+   "default": "Auto",
+   "description": "Auto: new BOM on the same Item while it has no orders/stock, otherwise a new Item",
+   "fieldname": "scope_change_policy",
+   "fieldtype": "Select",
+   "label": "On Scope Change After Generation",
+   "options": "Auto\nAlways New Item\nNew BOM on Same Item"
+  },
+  {
+   "default": "0",
+   "fieldname": "require_operations",
+   "fieldtype": "Check",
+   "label": "Require at Least One Operation"
+  },
+  {
+   "fieldname": "quote_section",
+   "fieldtype": "Section Break",
+   "label": "Quotation Defaults"
+  },
+  {
+   "default": "30",
+   "fieldname": "quotation_validity_days",
+   "fieldtype": "Int",
+   "label": "Quotation Validity (days)"
+  },
+  {
+   "fieldname": "default_selling_price_list",
+   "fieldtype": "Link",
+   "label": "Default Selling Price List",
+   "options": "Price List"
+  },
+  {
+   "fieldname": "default_terms",
+   "fieldtype": "Link",
+   "label": "Default Terms",
+   "options": "Terms and Conditions"
+  },
+  {
+   "fieldname": "cb_quote",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "include_specs_in_quote",
+   "fieldtype": "Check",
+   "label": "Include Specification in Quote Description"
+  },
+  {
+   "default": "0",
+   "fieldname": "include_internal_notes_in_quote",
+   "fieldtype": "Check",
+   "label": "Include Internal Notes in Quote Description"
+  }
+ ],
+ "issingle": 1,
+ "istable": 0,
+ "links": [],
+ "modified": "2026-11-16 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Estimation Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Armoplast Estimation Manager",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Armoplast Estimator"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
