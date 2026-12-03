@@ -26,10 +26,12 @@ PRODUCT_FIELDS = (
 	"material_spec", "finish", "engraving", "color", "other_specs", "internal_notes", "quote_qty", "sales_uom",
 	"stock_uom", "uom_conversion_factor", "bom_qty", "item_name_override", "pricing_mode", "target_margin",
 	"markup", "selling_rate", "additional_cost", "additional_cost_note", "attachments",
+	"opportunity_requirement", "requirement_hash",
 )
 # carried over from the stored row by line_id; never accepted from the client
 PRODUCT_SERVER_FIELDS = ("item_code", "bom_no", "generation_action", "prev_item_code", "prev_bom_no", "prev_fingerprint")
 MATERIAL_FIELDS = ("line_id", "item_code", "description", "qty", "qty_basis", "uom", "rate", "is_manual_rate", "waste_percent", "notes")
+SERVICE_FIELDS = ("line_id", "item_code", "supplier", "description", "qty", "qty_basis", "uom", "rate", "is_manual_rate", "lead_time_days", "quote_ref", "notes")
 OPERATION_FIELDS = ("line_id", "operation", "workstation", "time_value", "time_uom", "time_basis", "hour_rate", "is_manual_rate", "notes")
 
 
@@ -69,9 +71,9 @@ def apply_payload(doc, payload):
 	doc.set("products", products)
 
 	line_ids = {p["line_id"] for p in products}
-	for table, fields in (("materials", MATERIAL_FIELDS), ("operations", OPERATION_FIELDS)):
+	for table, fields in (("materials", MATERIAL_FIELDS), ("operations", OPERATION_FIELDS), ("services", SERVICE_FIELDS)):
 		rows = []
-		key = "item_code" if table == "materials" else "operation"
+		key = "operation" if table == "operations" else "item_code"
 		for raw in payload.get(table) or []:
 			raw = frappe._dict(raw)
 			if not raw.get(key):
@@ -100,6 +102,10 @@ def apply_opportunity_context(doc, ctx=None):
 		doc.selling_price_list = ctx.selling_price_list
 	if not doc.tc_name and settings.default_terms:
 		doc.tc_name = settings.default_terms
+	if not doc.desired_delivery_date and doc.is_new():
+		from armoplast.estimation.requirements import earliest_required_by
+
+		doc.desired_delivery_date = earliest_required_by(doc.opportunity)
 	if not doc.valid_till and settings.quotation_validity_days:
 		doc.valid_till = add_days(nowdate(), settings.quotation_validity_days)
 	doc.title = f"{ctx.customer_name or ctx.party_name} – {doc.opportunity}"
@@ -231,6 +237,53 @@ def _prepare_material(m, doc, settings, msgs, refresh_rates):
 		msgs.error("materials", _("Row {0}: Missing Cost – no estimation rate found for {1}. Enter a permitted manual rate or add a price.").format(m.idx, m.item_code), m.idx)
 
 
+def _prepare_service(s, doc, settings, msgs, refresh_rates):
+	item = frappe.get_cached_value("Item", s.item_code, ["item_name", "stock_uom", "description", "disabled", "has_variants", "is_stock_item", "is_purchase_item"], as_dict=True)
+	if not item:
+		msgs.error("services", _("Service item {0} does not exist").format(s.item_code), s.idx)
+		return
+	if item.disabled or item.has_variants:
+		msgs.error("services", _("Service item {0} is disabled or a template").format(s.item_code), s.idx)
+	if item.is_stock_item:
+		msgs.error("services", _("Row {0}: {1} is a stock item – external services must be non-stock purchase items").format(s.idx, s.item_code), s.idx)
+	elif not item.is_purchase_item:
+		msgs.error("services", _("Row {0}: {1} is not marked as a purchase item").format(s.idx, s.item_code), s.idx)
+	if not s.supplier:
+		msgs.error("services", _("Row {0}: choose the supplier who performs {1}").format(s.idx, s.item_code), s.idx)
+	elif not frappe.db.exists("Supplier", s.supplier):
+		msgs.error("services", _("Row {0}: supplier {1} does not exist").format(s.idx, s.supplier), s.idx)
+	s.currency = doc.currency
+	s.item_name = item.item_name
+	s.stock_uom = item.stock_uom
+	s.uom = s.uom or item.stock_uom
+	s.description = s.description or frappe.utils.strip_html(item.description or "")[:500]
+	s.qty_basis = s.qty_basis or "Per Unit"
+	if flt(s.qty) <= 0:
+		msgs.error("services", _("Row {0}: quantity of {1} must be greater than zero").format(s.idx, s.item_code), s.idx)
+	cf = rates.get_conversion_factor(s.item_code, s.uom, item.stock_uom)
+	if not cf:
+		msgs.error("services", _("Row {0}: no UOM conversion from {1} to {2} for {3}").format(s.idx, s.uom, item.stock_uom, s.item_code), s.idx)
+		cf = 1
+	s.conversion_factor = cf
+	if cint(s.is_manual_rate):
+		s.rate_source = rates.MANUAL
+		if flt(s.rate) <= 0:
+			msgs.error("services", _("Row {0}: supplier rate for {1} must be greater than zero").format(s.idx, s.item_code), s.idx)
+		return
+	if refresh_rates or not s.rate_source:
+		r = rates.get_service_rate(s.item_code, s.supplier, doc.company, s.uom, cf, doc.currency, settings)
+		s.rate = r["rate"]
+		s.rate_source = r["rate_source"]
+		s.rate_as_of = r["rate_as_of"]
+		s.rate_fetched_on = r["rate_fetched_on"]
+		if r["stale"]:
+			msgs.warning("services", _("Row {0}: rate for {1} is older than {2} days – confirm with the supplier").format(
+				s.idx, s.item_code, settings.service_rate_stale_days), s.idx)
+	if s.rate_source == rates.MISSING or flt(s.rate) <= 0:
+		msgs.error("services", _("Row {0}: Missing Cost – no rate found for {1} from {2}. Enter the supplier's quoted rate (manual).").format(
+			s.idx, s.item_code, s.supplier or _("a supplier")), s.idx)
+
+
 def _prepare_operation(op, doc, msgs):
 	op.currency = doc.currency
 	if not frappe.db.exists("Operation", op.operation):
@@ -263,6 +316,9 @@ def prepare(doc, settings=None, refresh_rates=True):
 		msgs = costing.Messages()
 		materials = rows_for(doc, "materials", p.line_id)
 		operations = rows_for(doc, "operations", p.line_id)
+		services = rows_for(doc, "services", p.line_id)
+		for i, sv in enumerate(services, start=1):
+			sv.idx = sv.idx or i
 		for i, m in enumerate(materials, start=1):
 			m.idx = m.idx or i
 		for i, op in enumerate(operations, start=1):
@@ -283,8 +339,8 @@ def prepare(doc, settings=None, refresh_rates=True):
 			incomplete.append(_("Customer-visible scope"))
 		if flt(p.quote_qty) <= 0:
 			incomplete.append(_("Quotation Qty"))
-		if not materials:
-			incomplete.append(_("Raw materials"))
+		if not materials and not services:
+			incomplete.append(_("Raw materials or external services"))
 		if settings.require_operations and not operations:
 			incomplete.append(_("Operations"))
 
@@ -315,16 +371,20 @@ def prepare(doc, settings=None, refresh_rates=True):
 			_prepare_material(m, doc, settings, msgs, refresh_rates)
 		for op in operations:
 			_prepare_operation(op, doc, msgs)
+		for sv in services:
+			_prepare_service(sv, doc, settings, msgs, refresh_rates)
 
-		calc = costing.compute_product(p, materials, operations, settings, precision)
+		calc = costing.compute_product(p, materials, operations, settings, precision, services)
 		msgs.items.extend(calc.items)
 
 		group_name = frappe.get_cached_value("Item Group", p.item_group, "item_group_name") if p.item_group else ""
 		p.proposed_item_name = identity.propose_item_name(p, group_name, settings.item_name_max_length)
-		p.scope_fingerprint = identity.scope_fingerprint(p, materials, operations)
+		p.scope_fingerprint = identity.scope_fingerprint(p, materials, operations, services)
 		p.has_missing_cost = 1 if any(
 			(m.rate_source == rates.MISSING or flt(m.rate) <= 0) for m in materials
-		) or any(flt(op.hour_rate) <= 0 for op in operations) else 0
+		) or any(flt(op.hour_rate) <= 0 for op in operations) or any(
+			(sv.rate_source == rates.MISSING or flt(sv.rate) <= 0) for sv in services
+		) else 0
 
 		if incomplete:
 			msgs.items.insert(0, {"level": "error", "field": "incomplete", "row": None,
@@ -340,8 +400,24 @@ def prepare(doc, settings=None, refresh_rates=True):
 		p.validation_messages = json.dumps(msgs.items) if msgs.items else ""
 		all_messages[p.line_id] = msgs.items
 
+	_check_requirements(doc, all_messages)
 	costing.compute_totals(doc, precision)
 	return all_messages
+
+
+def _check_requirements(doc, all_messages):
+	from armoplast.estimation import requirements
+
+	if not any(p.opportunity_requirement for p in doc.products):
+		return
+	requirements.check_lines(doc, all_messages)
+	for p in doc.products:
+		if not p.opportunity_requirement:
+			continue
+		msgs = all_messages.get(p.line_id) or []
+		p.validation_messages = json.dumps(msgs) if msgs else ""
+		if p.line_status == "Ready" and any(m["level"] == "error" for m in msgs):
+			p.line_status = "Needs Revision"
 
 
 # --------------------------------------------------------------------------- overrides / audit
@@ -354,18 +430,18 @@ def check_overrides(doc):
 	old_rates = {}
 	old_names = {}
 	if before:
-		for table in ("materials", "operations"):
+		for table in ("materials", "operations", "services"):
 			for r in before.get(table) or []:
 				key = (table, r.line_id, r.get("item_code") or r.get("operation"), r.idx)
-				old_rates[key] = (cint(r.is_manual_rate), flt(r.get("rate") if table == "materials" else r.get("hour_rate")))
+				old_rates[key] = (cint(r.is_manual_rate), flt(r.get("hour_rate") if table == "operations" else r.get("rate")))
 		old_names = {p.line_id: p.item_name_override for p in before.products}
 
 	events = []
-	for table in ("materials", "operations"):
+	for table in ("materials", "operations", "services"):
 		for r in doc.get(table) or []:
 			if not cint(r.is_manual_rate):
 				continue
-			value = flt(r.get("rate") if table == "materials" else r.get("hour_rate"))
+			value = flt(r.get("hour_rate") if table == "operations" else r.get("rate"))
 			key = (table, r.line_id, r.get("item_code") or r.get("operation"), r.idx)
 			if old_rates.get(key) == (1, value):
 				continue

@@ -20,8 +20,12 @@ doc_events = {
 	"Quotation": {
 		"on_submit": "armoplast.estimation.report.stamp_submitted_on",
 	},
+	"Opportunity": {
+		"before_validate": "armoplast.estimation.requirements.opportunity_before_validate",
+	},
 	"Sales Order": {
 		"before_validate": "armoplast.estimation.manufacturing.pin_sales_order_boms",
+		"on_submit": "armoplast.estimation.purchasing.on_sales_order_submit",
 	},
 	"Work Order": {
 		"validate": "armoplast.estimation.manufacturing.validate_work_order_bom",
@@ -31,6 +35,9 @@ doc_events = {
 doctype_js = {
 	"Opportunity": "public/js/opportunity.js",
 	"Quotation": "public/js/source_banner_quotation.js",
+	"Sales Order": "public/js/sales_order_services.js",
+	"Work Order": "public/js/work_order_quick_jobcards.js",
+	"Job Card": "public/js/work_order_quick_jobcards.js",
 	"Item": "public/js/source_banner_item.js",
 	"BOM": "public/js/source_banner_bom.js",
 }

@@ -1,0 +1,234 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-11-19 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "requirement_id",
+  "title",
+  "item_group",
+  "qty",
+  "uom",
+  "required_by",
+  "target_price",
+  "scope_section",
+  "description",
+  "dims_section",
+  "length_mm",
+  "width_mm",
+  "height_mm",
+  "spec_cb",
+  "material_spec",
+  "finish",
+  "engraving",
+  "color",
+  "spec_cb2",
+  "other_specs",
+  "sales_notes",
+  "files_section",
+  "image",
+  "attachment",
+  "status_section",
+  "estimation_status",
+  "armo_estimation",
+  "status_cb",
+  "armo_item_code",
+  "armo_quoted_rate"
+ ],
+ "fields": [
+  {
+   "fieldname": "requirement_id",
+   "fieldtype": "Data",
+   "label": "Requirement ID",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "columns": 3,
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Product / Requirement",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_group",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Group",
+   "options": "Item Group"
+  },
+  {
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "UOM",
+   "options": "UOM"
+  },
+  {
+   "fieldname": "required_by",
+   "fieldtype": "Date",
+   "label": "Required By"
+  },
+  {
+   "fieldname": "target_price",
+   "fieldtype": "Currency",
+   "label": "Customer Target Price / Unit",
+   "options": "Company:company:default_currency"
+  },
+  {
+   "fieldname": "scope_section",
+   "fieldtype": "Section Break",
+   "label": "Scope & Specification"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Text Editor",
+   "label": "Customer Scope / Description"
+  },
+  {
+   "fieldname": "dims_section",
+   "fieldtype": "Section Break",
+   "label": "Dimensions & Specs"
+  },
+  {
+   "fieldname": "length_mm",
+   "fieldtype": "Float",
+   "label": "Length (mm)"
+  },
+  {
+   "fieldname": "width_mm",
+   "fieldtype": "Float",
+   "label": "Width (mm)"
+  },
+  {
+   "fieldname": "height_mm",
+   "fieldtype": "Float",
+   "label": "Height (mm)"
+  },
+  {
+   "fieldname": "spec_cb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "material_spec",
+   "fieldtype": "Data",
+   "label": "Material"
+  },
+  {
+   "fieldname": "finish",
+   "fieldtype": "Data",
+   "label": "Finish"
+  },
+  {
+   "fieldname": "engraving",
+   "fieldtype": "Data",
+   "label": "Engraving / Branding"
+  },
+  {
+   "fieldname": "color",
+   "fieldtype": "Data",
+   "label": "Color"
+  },
+  {
+   "fieldname": "spec_cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "other_specs",
+   "fieldtype": "Small Text",
+   "label": "Other Specs"
+  },
+  {
+   "fieldname": "sales_notes",
+   "fieldtype": "Small Text",
+   "label": "Notes for Estimator"
+  },
+  {
+   "fieldname": "files_section",
+   "fieldtype": "Section Break",
+   "label": "Drawings / Photos"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Drawing / Photo"
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "label": "Additional File"
+  },
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Estimation Progress"
+  },
+  {
+   "columns": 1,
+   "default": "Pending",
+   "fieldname": "estimation_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Estimation Status",
+   "options": "Pending\nIn Estimation\nQuoted",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "armo_estimation",
+   "fieldtype": "Link",
+   "label": "Smart Estimation",
+   "options": "Armoplast Estimation",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "status_cb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "armo_item_code",
+   "fieldtype": "Link",
+   "label": "Generated Item",
+   "options": "Item",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "armo_quoted_rate",
+   "fieldtype": "Currency",
+   "label": "Quoted Rate / Unit",
+   "options": "Company:company:default_currency",
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "issingle": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-19 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Opportunity Requirement",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

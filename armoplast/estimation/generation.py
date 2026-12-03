@@ -237,6 +237,18 @@ def create_bom(p, doc, item_code, settings, warnings):
 			"rate": flt(m.rate),
 			"description": m.description,
 		})
+	for sv in service.rows_for(doc, "services", p.line_id):
+		# supplier-performed work: a non-stock service item whose cost rolls into the BOM cost
+		bom.append("items", {
+			"item_code": sv.item_code,
+			"qty": flt(sv.batch_qty),
+			"uom": sv.uom,
+			"stock_uom": sv.stock_uom,
+			"conversion_factor": flt(sv.conversion_factor) or 1,
+			"rate": flt(sv.rate),
+			"description": "{0} ({1})".format(sv.description or sv.item_name, sv.supplier),
+			"armo_supplier": sv.supplier,
+		})
 	for seq, op in enumerate(operations, start=1):
 		bom.append("operations", {
 			"operation": op.operation,

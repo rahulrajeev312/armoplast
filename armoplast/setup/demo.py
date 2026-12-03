@@ -22,6 +22,11 @@ RAW_MATERIALS = [
 	("DEMO-RM-LACQUER", "PU Lacquer", "Litre", 45, {}),
 	("DEMO-RM-NOPRICE", "Velvet Lining (no price yet)", "Meter", 0, {}),
 ]
+# external services: code, name, uom, AED rate (Standard Buying), supplier
+SERVICES = [
+	("DEMO-SV-HANDLE", "Metal Handle Fabrication (outsourced)", "Nos", 12, "Demo Metal Works"),
+	("DEMO-SV-PAINT", "Powder Coating / Painting (outsourced)", "Nos", 8, "Demo Paint Shop"),
+]
 WORKSTATIONS = [("CNC Router", 120), ("Laser Engraver", 90), ("Assembly Bench", 60), ("Finishing Booth", 75)]
 OPERATIONS = [("CNC Cutting", "CNC Router"), ("Laser Engraving", "Laser Engraver"), ("Assembly", "Assembly Bench"), ("Finishing", "Finishing Booth")]
 
@@ -56,6 +61,20 @@ def make_demo_data(company=None, commit=True):
 			frappe.get_doc({"doctype": "Item Price", "item_code": item.name, "price_list": price_list, "uom": uom,
 				"price_list_rate": rate, "valid_from": add_days(nowdate(), -10)}).insert(ignore_permissions=True)
 
+	if not frappe.db.exists("Item Group", "Services"):
+		_ensure("Item Group", "Services", {"item_group_name": "Services", "parent_item_group": "All Item Groups", "is_group": 0})
+	for code, name, uom, rate, supplier in SERVICES:
+		if not frappe.db.exists("Supplier", supplier):
+			_ensure("Supplier", supplier, {"supplier_name": supplier, "supplier_group": frappe.db.get_value("Supplier Group", {"is_group": 0}, "name")})
+		item = _ensure("Item", code, {
+			"item_code": code, "item_name": name, "item_group": "Services", "stock_uom": uom, "is_stock_item": 0,
+			"include_item_in_manufacturing": 0, "is_purchase_item": 1, "is_sales_item": 0,
+			"supplier_items": [{"supplier": supplier}],
+		})
+		if not frappe.db.exists("Item Price", {"item_code": item.name, "price_list": price_list}):
+			frappe.get_doc({"doctype": "Item Price", "item_code": item.name, "price_list": price_list, "uom": uom,
+				"price_list_rate": rate, "valid_from": add_days(nowdate(), -10)}).insert(ignore_permissions=True)
+
 	for ws, rate in WORKSTATIONS:
 		_ensure("Workstation", ws, {"workstation_name": ws, "hour_rate_labour": rate, "production_capacity": 1})
 	for op, ws in OPERATIONS:
@@ -81,6 +100,16 @@ def make_demo_data(company=None, commit=True):
 			opp.insert(ignore_permissions=True)
 			name = opp.name
 		opps[key] = name
+		if key == "customer" and not frappe.db.exists("Armoplast Opportunity Requirement", {"parent": name}):
+			opp = frappe.get_doc("Opportunity", name)
+			opp.append("armo_requirements", {"title": "Engraved walnut gift box", "item_group": FG_GROUP, "qty": 100, "uom": "Nos",
+				"description": "<p>Wooden gift box, walnut finish, laser-engraved logo on lid.</p>", "length_mm": 300, "width_mm": 200,
+				"height_mm": 100, "material_spec": "MDF", "finish": "Walnut", "engraving": "Laser Engraved", "target_price": 280,
+				"required_by": add_days(nowdate(), 35)})
+			opp.append("armo_requirements", {"title": "Gift box with metal handle", "item_group": FG_GROUP, "qty": 50, "uom": "Nos",
+				"description": "<p>Same box family with a fabricated metal handle and powder-coated finish.</p>", "finish": "Powder coated",
+				"sales_notes": "Customer liked the brushed-steel handle sample.", "required_by": add_days(nowdate(), 45)})
+			opp.save(ignore_permissions=True)
 
 	s = frappe.get_single("Armoplast Estimation Settings")
 	if not s.allowed_item_groups:
@@ -189,3 +218,38 @@ def make_report_demo_data(commit=True):
 	if commit:
 		frappe.db.commit()
 	return made
+
+
+def make_work_order_demo(qty=10, commit=True):
+	"""A submitted Work Order (3 operations on 2 workstations) with open Job Cards, for trying Quick Time Entry.
+
+		bench --site <staging-site> execute armoplast.setup.demo.make_work_order_demo
+	"""
+	import json
+	import uuid
+
+	from armoplast.estimation import api
+
+	base = make_demo_data(commit=False)
+	company = base["company"]
+	wip = frappe.db.get_value("Warehouse", {"company": company, "warehouse_name": "Work In Progress"}, "name")
+	fg = frappe.db.get_value("Warehouse", {"company": company, "warehouse_name": "Finished Goods"}, "name")
+	lid = uuid.uuid4().hex
+	p = {"line_id": lid, "item_group": FG_GROUP, "product_family": "Display Box", "description": "<p>Demo box for job card entry</p>",
+		"finish": f"Demo {lid[:4]}", "quote_qty": qty, "sales_uom": "Nos", "stock_uom": "Nos", "bom_qty": 1,
+		"pricing_mode": "Target Margin", "target_margin": 30}
+	mats = [{"line_id": lid, "item_code": "DEMO-RM-MDF18", "qty": 0.25, "uom": "Sheet"}]
+	ops = [{"line_id": lid, "operation": "CNC Cutting", "time_value": 15},
+		{"line_id": lid, "operation": "Assembly", "workstation": "Assembly Bench", "time_value": 10},
+		{"line_id": lid, "operation": "Finishing", "workstation": "Assembly Bench", "time_value": 30}]
+	est = api.save_estimation_draft(json.dumps({"opportunity": base["opportunities"]["customer"], "products": [p], "materials": mats, "operations": ops}))
+	bom = api.generate_items_boms_quotation(est["name"], uuid.uuid4().hex)["boms"][0]
+	wo = frappe.new_doc("Work Order")
+	wo.update({"production_item": frappe.db.get_value("BOM", bom, "item"), "bom_no": bom, "qty": qty, "company": company,
+		"wip_warehouse": wip, "fg_warehouse": fg, "skip_transfer": 1})
+	wo.get_items_and_operations_from_bom()
+	wo.insert(ignore_permissions=True)
+	wo.submit()
+	if commit:
+		frappe.db.commit()
+	return wo.name

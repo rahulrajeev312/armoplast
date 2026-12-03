@@ -8,6 +8,9 @@
  "field_order": [
   "line_id",
   "line_status",
+  "opportunity_requirement",
+  "requirement_hash",
+  "target_price",
   "item_group",
   "product_family",
   "description",
@@ -51,6 +54,7 @@
   "material_cost",
   "wastage_cost",
   "operation_cost",
+  "service_cost",
   "overhead_cost",
   "batch_cost",
   "unit_cost",
@@ -83,6 +87,26 @@
    "in_list_view": 1,
    "label": "Line Status",
    "options": "Incomplete\nReady\nNeeds Revision\nGenerated",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opportunity_requirement",
+   "fieldtype": "Data",
+   "label": "Opportunity Requirement",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requirement_hash",
+   "fieldtype": "Data",
+   "label": "Requirement Hash",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "target_price",
+   "fieldtype": "Currency",
+   "label": "Customer Target Price",
+   "options": "currency",
    "read_only": 1
   },
   {
@@ -332,6 +356,13 @@
    "fieldname": "operation_cost",
    "fieldtype": "Currency",
    "label": "Operations Cost (batch)",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "service_cost",
+   "fieldtype": "Currency",
+   "label": "External Services Cost (batch)",
    "options": "currency",
    "read_only": 1
   },

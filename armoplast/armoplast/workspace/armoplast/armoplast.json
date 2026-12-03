@@ -1,8 +1,38 @@
 {
- "charts": [],
- "content": "[{\"id\": \"h1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Armoplast Estimation</b></span>\", \"col\": 12}}, {\"id\": \"s1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Smart Estimation\", \"col\": 3}}, {\"id\": \"s6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Pipeline Report\", \"col\": 3}}, {\"id\": \"s2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimations\", \"col\": 3}}, {\"id\": \"s3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Opportunities\", \"col\": 3}}, {\"id\": \"s4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimation Settings\", \"col\": 3}}, {\"id\": \"s5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimation Log\", \"col\": 3}}]",
+ "charts": [
+  {
+   "chart_name": "Armoplast Opportunity Pipeline",
+   "label": "Opportunity Pipeline"
+  },
+  {
+   "chart_name": "Armoplast Quotations by Status",
+   "label": "Quotations by Status"
+  },
+  {
+   "chart_name": "Armoplast Monthly Sales Orders",
+   "label": "Monthly Sales Orders"
+  },
+  {
+   "chart_name": "Armoplast Monthly Invoicing",
+   "label": "Monthly Invoicing"
+  },
+  {
+   "chart_name": "Armoplast Work Orders by Status",
+   "label": "Work Orders by Status"
+  },
+  {
+   "chart_name": "Armoplast Purchase Orders by Status",
+   "label": "Purchase Orders by Status"
+  }
+ ],
+ "content": "[{\"id\": \"ap001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Armoplast Order Flow\", \"col\": 12}}, {\"id\": \"ap002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap003\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Estimations In Progress\", \"col\": 3}}, {\"id\": \"ap004\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Quotations Awaiting Customer\", \"col\": 3}}, {\"id\": \"ap005\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Quotation Value\", \"col\": 3}}, {\"id\": \"ap006\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Sales Orders To Deliver\", \"col\": 3}}, {\"id\": \"ap007\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Work Orders In Process\", \"col\": 3}}, {\"id\": \"ap008\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Purchase Orders To Receive\", \"col\": 3}}, {\"id\": \"ap009\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Unpaid Sales Invoices\", \"col\": 3}}, {\"id\": \"ap010\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap011\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>1 \\u00b7 Opportunities</b></span><br><span class=\\\"text-muted small\\\">Capture enquiries and the custom products the customer needs</span>\", \"col\": 12}}, {\"id\": \"ap012\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Opportunity\", \"col\": 3}}, {\"id\": \"ap013\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap014\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leads\", \"col\": 3}}, {\"id\": \"ap015\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Funnel\", \"col\": 3}}, {\"id\": \"ap016\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Opportunity Pipeline\", \"col\": 6}}, {\"id\": \"ap017\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Records\", \"col\": 3}}, {\"id\": \"ap018\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Reports\", \"col\": 3}}, {\"id\": \"ap019\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap020\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>2 \\u00b7 Estimation & Quotations</b></span><br><span class=\\\"text-muted small\\\">Cost custom products, generate Items/BOMs and the draft Quotation</span>\", \"col\": 12}}, {\"id\": \"ap021\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Smart Estimation\", \"col\": 3}}, {\"id\": \"ap022\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimations\", \"col\": 3}}, {\"id\": \"ap023\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Quotations\", \"col\": 3}}, {\"id\": \"ap024\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sent Quotations\", \"col\": 3}}, {\"id\": \"ap025\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Quotations by Status\", \"col\": 6}}, {\"id\": \"ap026\", \"type\": \"card\", \"data\": {\"card_name\": \"Estimation\", \"col\": 3}}, {\"id\": \"ap027\", \"type\": \"card\", \"data\": {\"card_name\": \"Quotations\", \"col\": 3}}, {\"id\": \"ap028\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap029\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>3 \\u00b7 Sales Orders</b></span><br><span class=\\\"text-muted small\\\">Confirmed orders: track delivery, billing and what still needs producing</span>\", \"col\": 12}}, {\"id\": \"ap030\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Deliver\", \"col\": 3}}, {\"id\": \"ap031\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Bill\", \"col\": 3}}, {\"id\": \"ap032\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Orders\", \"col\": 3}}, {\"id\": \"ap033\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Order Analysis\", \"col\": 3}}, {\"id\": \"ap034\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales Orders\", \"col\": 6}}, {\"id\": \"ap035\", \"type\": \"card\", \"data\": {\"card_name\": \"Sales Order\", \"col\": 3}}, {\"id\": \"ap036\", \"type\": \"card\", \"data\": {\"card_name\": \"Customers\", \"col\": 3}}, {\"id\": \"ap037\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap038\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>4 \\u00b7 Delivery Notes & Sales Invoices</b></span><br><span class=\\\"text-muted small\\\">Ship finished goods, invoice them and collect payment</span>\", \"col\": 12}}, {\"id\": \"ap039\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Deliveries\", \"col\": 3}}, {\"id\": \"ap040\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Deliveries To Bill\", \"col\": 3}}, {\"id\": \"ap041\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unpaid Invoices\", \"col\": 3}}, {\"id\": \"ap042\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Overdue Invoices\", \"col\": 3}}, {\"id\": \"ap043\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Invoicing\", \"col\": 6}}, {\"id\": \"ap044\", \"type\": \"card\", \"data\": {\"card_name\": \"Delivery\", \"col\": 3}}, {\"id\": \"ap045\", \"type\": \"card\", \"data\": {\"card_name\": \"Invoicing & Collection\", \"col\": 3}}, {\"id\": \"ap046\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap047\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>5 \\u00b7 Purchases</b></span><br><span class=\\\"text-muted small\\\">Raw materials and external services (painting, metal parts) from suppliers</span>\", \"col\": 12}}, {\"id\": \"ap048\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Material Requests\", \"col\": 3}}, {\"id\": \"ap049\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft POs\", \"col\": 3}}, {\"id\": \"ap050\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"POs To Receive\", \"col\": 3}}, {\"id\": \"ap051\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Supplier Bills\", \"col\": 3}}, {\"id\": \"ap052\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Purchase Orders by Status\", \"col\": 6}}, {\"id\": \"ap053\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying\", \"col\": 3}}, {\"id\": \"ap054\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying Reports\", \"col\": 3}}, {\"id\": \"ap055\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap056\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>6 \\u00b7 Work Orders</b></span><br><span class=\\\"text-muted small\\\">Manufacture against the quoted BOM pinned on each Sales Order line</span>\", \"col\": 12}}, {\"id\": \"ap057\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Work Order\", \"col\": 3}}, {\"id\": \"ap058\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Active Work Orders\", \"col\": 3}}, {\"id\": \"ap059\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Work Orders\", \"col\": 3}}, {\"id\": \"ap060\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Job Cards\", \"col\": 3}}, {\"id\": \"ap061\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Work Orders by Status\", \"col\": 6}}, {\"id\": \"ap062\", \"type\": \"card\", \"data\": {\"card_name\": \"Production\", \"col\": 3}}, {\"id\": \"ap063\", \"type\": \"card\", \"data\": {\"card_name\": \"Production Reports\", \"col\": 3}}, {\"id\": \"ap064\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap065\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Setup</b></span><br><span class=\\\"text-muted small\\\">Masters and Armoplast configuration</span>\", \"col\": 12}}, {\"id\": \"ap066\", \"type\": \"card\", \"data\": {\"card_name\": \"Armoplast Settings\", \"col\": 4}}, {\"id\": \"ap067\", \"type\": \"card\", \"data\": {\"card_name\": \"Masters\", \"col\": 4}}, {\"id\": \"ap068\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
  "creation": "2026-11-16 10:00:00.000000",
- "custom_blocks": [],
+ "custom_blocks": [
+  {
+   "custom_block_name": "Armoplast Order Flow",
+   "label": "Armoplast Order Flow"
+  }
+ ],
  "docstatus": 0,
  "doctype": "Workspace",
  "for_user": "",
@@ -11,61 +41,1104 @@
  "idx": 0,
  "is_hidden": 0,
  "label": "Armoplast",
- "links": [],
- "modified": "2026-11-16 10:00:00.000000",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Opportunity Records",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Opportunity",
+   "link_count": 0,
+   "link_to": "Opportunity",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Lead",
+   "link_count": 0,
+   "link_to": "Lead",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Customer",
+   "link_count": 0,
+   "link_to": "Customer",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Contact",
+   "link_count": 0,
+   "link_to": "Contact",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Opportunity Reports",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Sales Pipeline Analytics",
+   "link_count": 0,
+   "link_to": "Sales Pipeline Analytics",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Opportunity Summary by Sales Stage",
+   "link_count": 0,
+   "link_to": "Opportunity Summary by Sales Stage",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Lost Opportunity",
+   "link_count": 0,
+   "link_to": "Lost Opportunity",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Estimation",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Smart Estimation",
+   "link_count": 0,
+   "link_to": "smart-estimation",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Estimation Pipeline Report",
+   "link_count": 0,
+   "link_to": "estimation-report",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Armoplast Estimation",
+   "link_count": 0,
+   "link_to": "Armoplast Estimation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Product Template",
+   "link_count": 0,
+   "link_to": "Armoplast Product Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Quotations",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Quotation",
+   "link_count": 0,
+   "link_to": "Quotation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Quotation Trends",
+   "link_count": 0,
+   "link_to": "Quotation Trends",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Price List",
+   "link_count": 0,
+   "link_to": "Price List",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Item Price",
+   "link_count": 0,
+   "link_to": "Item Price",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Sales Order",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Sales Order",
+   "link_count": 0,
+   "link_to": "Sales Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Sales Order Analysis",
+   "link_count": 0,
+   "link_to": "Sales Order Analysis",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Sales Order Trends",
+   "link_count": 0,
+   "link_to": "Sales Order Trends",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Pending SO Items For Purchase Request",
+   "link_count": 0,
+   "link_to": "Pending SO Items For Purchase Request",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Customers",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Customer",
+   "link_count": 0,
+   "link_to": "Customer",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Customer Group",
+   "link_count": 0,
+   "link_to": "Customer Group",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Gross Profit",
+   "link_count": 0,
+   "link_to": "Gross Profit",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Delivery",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Delivery Note",
+   "link_count": 0,
+   "link_to": "Delivery Note",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Delivered Items To Be Billed",
+   "link_count": 0,
+   "link_to": "Delivered Items To Be Billed",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Delivery Note Trends",
+   "link_count": 0,
+   "link_to": "Delivery Note Trends",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Invoicing & Collection",
+   "link_count": 5,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Sales Invoice",
+   "link_count": 0,
+   "link_to": "Sales Invoice",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Payment Entry",
+   "link_count": 0,
+   "link_to": "Payment Entry",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Accounts Receivable",
+   "link_count": 0,
+   "link_to": "Accounts Receivable",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Sales Register",
+   "link_count": 0,
+   "link_to": "Sales Register",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Customer Ledger Summary",
+   "link_count": 0,
+   "link_to": "Customer Ledger Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Buying",
+   "link_count": 7,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Material Request",
+   "link_count": 0,
+   "link_to": "Material Request",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Request for Quotation",
+   "link_count": 0,
+   "link_to": "Request for Quotation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Supplier Quotation",
+   "link_count": 0,
+   "link_to": "Supplier Quotation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Purchase Order",
+   "link_count": 0,
+   "link_to": "Purchase Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Purchase Receipt",
+   "link_count": 0,
+   "link_to": "Purchase Receipt",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Purchase Invoice",
+   "link_count": 0,
+   "link_to": "Purchase Invoice",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Supplier",
+   "link_count": 0,
+   "link_to": "Supplier",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Buying Reports",
+   "link_count": 5,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Purchase Order Analysis",
+   "link_count": 0,
+   "link_to": "Purchase Order Analysis",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Purchase Order Trends",
+   "link_count": 0,
+   "link_to": "Purchase Order Trends",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Supplier Quotation Comparison",
+   "link_count": 0,
+   "link_to": "Supplier Quotation Comparison",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Received Items To Be Billed",
+   "link_count": 0,
+   "link_to": "Received Items To Be Billed",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Accounts Payable",
+   "link_count": 0,
+   "link_to": "Accounts Payable",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Production",
+   "link_count": 7,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Work Order",
+   "link_count": 0,
+   "link_to": "Work Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Job Card",
+   "link_count": 0,
+   "link_to": "Job Card",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Production Plan",
+   "link_count": 0,
+   "link_to": "Production Plan",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Bill of Materials",
+   "link_count": 0,
+   "link_to": "BOM",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Stock Entry",
+   "link_count": 0,
+   "link_to": "Stock Entry",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Workstation",
+   "link_count": 0,
+   "link_to": "Workstation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Operation",
+   "link_count": 0,
+   "link_to": "Operation",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Production Reports",
+   "link_count": 5,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Work Order Summary",
+   "link_count": 0,
+   "link_to": "Work Order Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Work Order Stock Report",
+   "link_count": 0,
+   "link_to": "Work Order Stock Report",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Production Planning Report",
+   "link_count": 0,
+   "link_to": "Production Planning Report",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "BOM Stock Report",
+   "link_count": 0,
+   "link_to": "BOM Stock Report",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Job Card Summary",
+   "link_count": 0,
+   "link_to": "Job Card Summary",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Armoplast Settings",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Estimation Settings",
+   "link_count": 0,
+   "link_to": "Armoplast Estimation Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Estimation Log",
+   "link_count": 0,
+   "link_to": "Armoplast Estimation Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Product Template",
+   "link_count": 0,
+   "link_to": "Armoplast Product Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Masters",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Item",
+   "link_count": 0,
+   "link_to": "Item",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Item Group",
+   "link_count": 0,
+   "link_to": "Item Group",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Warehouse",
+   "link_count": 0,
+   "link_to": "Warehouse",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Company",
+   "link_count": 0,
+   "link_to": "Company",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Settings",
+   "link_count": 4,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Selling Settings",
+   "link_count": 0,
+   "link_to": "Selling Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Buying Settings",
+   "link_count": 0,
+   "link_to": "Buying Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Manufacturing Settings",
+   "link_count": 0,
+   "link_to": "Manufacturing Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Stock Settings",
+   "link_count": 0,
+   "link_to": "Stock Settings",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-11-19 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Armoplast",
  "name": "Armoplast",
- "number_cards": [],
+ "number_cards": [
+  {
+   "number_card_name": "Armoplast Open Opportunities",
+   "label": "Open Opportunities"
+  },
+  {
+   "number_card_name": "Armoplast Estimations In Progress",
+   "label": "Estimations In Progress"
+  },
+  {
+   "number_card_name": "Armoplast Quotations Awaiting Customer",
+   "label": "Quotations Awaiting Customer"
+  },
+  {
+   "number_card_name": "Armoplast Open Quotation Value",
+   "label": "Open Quotation Value"
+  },
+  {
+   "number_card_name": "Armoplast Sales Orders To Deliver",
+   "label": "Sales Orders To Deliver"
+  },
+  {
+   "number_card_name": "Armoplast Work Orders In Process",
+   "label": "Work Orders In Process"
+  },
+  {
+   "number_card_name": "Armoplast Purchase Orders To Receive",
+   "label": "Purchase Orders To Receive"
+  },
+  {
+   "number_card_name": "Armoplast Unpaid Sales Invoices",
+   "label": "Unpaid Sales Invoices"
+  }
+ ],
  "owner": "Administrator",
  "parent_page": "",
  "public": 1,
  "quick_lists": [],
  "roles": [],
  "sequence_id": 30.0,
- "title": "Armoplast",
  "shortcuts": [
   {
-   "label": "Smart Estimation",
-   "type": "Page",
-   "link_to": "smart-estimation",
-   "color": "Grey",
-   "doc_view": ""
-  },
-  {
-   "label": "Pipeline Report",
-   "type": "Page",
-   "link_to": "estimation-report",
-   "color": "Grey",
-   "doc_view": ""
-  },
-  {
-   "label": "Estimations",
-   "type": "DocType",
-   "link_to": "Armoplast Estimation",
-   "doc_view": "List",
-   "color": "Grey"
-  },
-  {
-   "label": "Opportunities",
-   "type": "DocType",
+   "color": "Blue",
+   "doc_view": "New",
+   "format": "",
+   "label": "New Opportunity",
    "link_to": "Opportunity",
-   "doc_view": "List",
-   "color": "Grey"
+   "stats_filter": "",
+   "type": "DocType"
   },
   {
-   "label": "Estimation Settings",
-   "type": "DocType",
-   "link_to": "Armoplast Estimation Settings",
+   "color": "Blue",
+   "doc_view": "List",
+   "format": "{} Open",
+   "label": "Open Opportunities",
+   "link_to": "Opportunity",
+   "stats_filter": "{\"status\": [\"in\", [\"Open\", \"Replied\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Cyan",
+   "doc_view": "List",
+   "format": "{} Open",
+   "label": "Leads",
+   "link_to": "Lead",
+   "stats_filter": "{\"status\": [\"in\", [\"Lead\", \"Open\", \"Replied\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
    "doc_view": "",
-   "color": "Grey"
+   "format": "",
+   "label": "Sales Funnel",
+   "link_to": "sales-funnel",
+   "stats_filter": "",
+   "type": "Page"
   },
   {
-   "label": "Estimation Log",
-   "type": "DocType",
-   "link_to": "Armoplast Estimation Log",
+   "color": "Purple",
+   "doc_view": "",
+   "format": "",
+   "label": "Smart Estimation",
+   "link_to": "smart-estimation",
+   "stats_filter": "",
+   "type": "Page"
+  },
+  {
+   "color": "Purple",
    "doc_view": "List",
-   "color": "Grey"
+   "format": "{} In Progress",
+   "label": "Estimations",
+   "link_to": "Armoplast Estimation",
+   "stats_filter": "{\"status\": [\"in\", [\"Draft\", \"Ready\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "format": "{} To Send",
+   "label": "Draft Quotations",
+   "link_to": "Quotation",
+   "stats_filter": "{\"docstatus\": 0}",
+   "type": "DocType"
+  },
+  {
+   "color": "Yellow",
+   "doc_view": "List",
+   "format": "{} Open",
+   "label": "Sent Quotations",
+   "link_to": "Quotation",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"Open\", \"Replied\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "To Deliver",
+   "link_to": "Sales Order",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"To Deliver and Bill\", \"To Deliver\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "To Bill",
+   "link_to": "Sales Order",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"To Deliver and Bill\", \"To Bill\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "format": "{} Draft",
+   "label": "Draft Orders",
+   "link_to": "Sales Order",
+   "stats_filter": "{\"docstatus\": 0}",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "",
+   "format": "",
+   "label": "Sales Order Analysis",
+   "link_to": "Sales Order Analysis",
+   "stats_filter": "",
+   "type": "Report"
+  },
+  {
+   "color": "Cyan",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "Draft Deliveries",
+   "link_to": "Delivery Note",
+   "stats_filter": "{\"docstatus\": 0}",
+   "type": "DocType"
+  },
+  {
+   "color": "Cyan",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "Deliveries To Bill",
+   "link_to": "Delivery Note",
+   "stats_filter": "{\"docstatus\": 1, \"status\": \"To Bill\"}",
+   "type": "DocType"
+  },
+  {
+   "color": "Red",
+   "doc_view": "List",
+   "format": "{} Unpaid",
+   "label": "Unpaid Invoices",
+   "link_to": "Sales Invoice",
+   "stats_filter": "{\"docstatus\": 1, \"outstanding_amount\": [\">\", 0]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Red",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "Overdue Invoices",
+   "link_to": "Sales Invoice",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"like\", \"%Overdue%\"]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "format": "{} Pending",
+   "label": "Material Requests",
+   "link_to": "Material Request",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"Pending\", \"Partially Ordered\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "format": "{} Draft",
+   "label": "Draft POs",
+   "link_to": "Purchase Order",
+   "stats_filter": "{\"docstatus\": 0}",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "POs To Receive",
+   "link_to": "Purchase Order",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"To Receive and Bill\", \"To Receive\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Red",
+   "doc_view": "List",
+   "format": "{} Unpaid",
+   "label": "Supplier Bills",
+   "link_to": "Purchase Invoice",
+   "stats_filter": "{\"docstatus\": 1, \"outstanding_amount\": [\">\", 0]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Blue",
+   "doc_view": "New",
+   "format": "",
+   "label": "New Work Order",
+   "link_to": "Work Order",
+   "stats_filter": "",
+   "type": "DocType"
+  },
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "format": "{}",
+   "label": "Active Work Orders",
+   "link_to": "Work Order",
+   "stats_filter": "{\"docstatus\": 1, \"status\": [\"in\", [\"Not Started\", \"In Process\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "format": "{} Draft",
+   "label": "Draft Work Orders",
+   "link_to": "Work Order",
+   "stats_filter": "{\"docstatus\": 0}",
+   "type": "DocType"
+  },
+  {
+   "color": "Purple",
+   "doc_view": "List",
+   "format": "{} Open",
+   "label": "Open Job Cards",
+   "link_to": "Job Card",
+   "stats_filter": "{\"docstatus\": 0, \"status\": [\"in\", [\"Open\", \"Work In Progress\", \"Material Transferred\", \"On Hold\"]]}",
+   "type": "DocType"
   }
- ]
+ ],
+ "title": "Armoplast"
 }

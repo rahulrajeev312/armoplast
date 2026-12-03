@@ -37,6 +37,12 @@ def get_settings():
 	s.reuse_identical_scopes = cint(s.reuse_identical_scopes)
 	s.scope_change_policy = s.scope_change_policy or "Auto"
 	s.require_operations = cint(s.require_operations)
+	s.auto_import_requirements = cint(s.get("auto_import_requirements", 1))
+	s.service_item_group = s.service_item_group or ""
+	s.service_rate_source = s.service_rate_source or "Supplier Last PO"
+	s.service_rate_stale_days = cint(s.service_rate_stale_days)
+	s.overhead_on_services = cint(s.overhead_on_services)
+	s.auto_create_supplier_po = cint(s.auto_create_supplier_po)
 	s.quotation_validity_days = cint(s.quotation_validity_days)
 	s.include_specs_in_quote = cint(s.include_specs_in_quote)
 	s.include_internal_notes_in_quote = cint(s.include_internal_notes_in_quote)
@@ -59,7 +65,8 @@ def public_settings():
 		"default_target_margin", "default_markup", "min_margin_warning", "block_below_cost", "enable_wastage",
 		"enable_overhead", "overhead_percent", "rounding_increment", "rounding_method", "allowed_item_groups",
 		"item_code_series", "default_stock_uom", "bom_submit_policy", "require_operations", "scope_change_policy",
-		"quotation_validity_days", "show_currency_code", "raw_material_item_group",
+		"quotation_validity_days", "show_currency_code", "raw_material_item_group", "service_item_group",
+		"service_rate_source", "service_rate_stale_days",
 	]
 	out = {k: s.get(k) for k in keys}
 	out["can_override_rates"] = user_has_role(s.rate_override_role)

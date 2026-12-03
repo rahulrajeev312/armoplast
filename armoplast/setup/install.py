@@ -42,6 +42,23 @@ def custom_field_definitions():
 			{"fieldname": "armo_line_id", "fieldtype": "Data", "label": "Estimate Line ID", "insert_after": "armo_source_estimation", **_ro(no_copy=1)},
 			{"fieldname": "armo_scope_fingerprint", "fieldtype": "Data", "label": "Scope Fingerprint", "insert_after": "armo_line_id", "search_index": 1, **_ro(no_copy=1)},
 		],
+		"Opportunity": [
+			{"fieldname": "armo_req_tab", "fieldtype": "Tab Break", "label": "Product Requirements", "insert_after": _last_field("Opportunity")},
+			{"fieldname": "armo_req_help", "fieldtype": "HTML", "insert_after": "armo_req_tab",
+				"options": "<div class='text-muted small'>Loading product requirements…</div>"},
+			{"fieldname": "armo_requirements", "fieldtype": "Table", "options": "Armoplast Opportunity Requirement", "label": "Product Requirements",
+				"insert_after": "armo_req_help", "no_copy": 0},
+		],
+		"BOM Item": [
+			{"fieldname": "armo_supplier", "fieldtype": "Link", "options": "Supplier", "label": "Service Supplier",
+				"insert_after": "description", **_ro()},
+		],
+		"Purchase Order Item": [
+			{"fieldname": "armo_section", "fieldtype": "Section Break", "label": "Armoplast", "collapsible": 1, "insert_after": _last_field("Purchase Order Item")},
+			{"fieldname": "armo_source_estimation", "fieldtype": "Link", "options": "Armoplast Estimation", "label": "Source Estimation", "insert_after": "armo_section", **_ro(no_copy=1)},
+			{"fieldname": "armo_line_id", "fieldtype": "Data", "label": "Estimate Line ID", "insert_after": "armo_source_estimation", **_ro(no_copy=1)},
+			{"fieldname": "armo_service_row", "fieldtype": "Data", "label": "Estimate Service Row", "insert_after": "armo_line_id", "search_index": 1, **_ro(no_copy=1)},
+		],
 		"Quotation": [
 			# not no_copy: it must map to the Sales Order created from this Quotation
 			{"fieldname": "armo_source_estimation", "fieldtype": "Link", "options": "Armoplast Estimation", "label": "Source Estimation",
@@ -105,6 +122,8 @@ def ensure_settings_defaults():
 		defaults["rate_price_list"] = "Standard Buying"
 	if not s.raw_material_item_group and frappe.db.exists("Item Group", "Raw Material"):
 		defaults["raw_material_item_group"] = "Raw Material"
+	if not s.service_item_group and frappe.db.exists("Item Group", "Services"):
+		defaults["service_item_group"] = "Services"
 	if not s.default_stock_uom and frappe.db.exists("UOM", "Nos"):
 		defaults["default_stock_uom"] = "Nos"
 	for k, v in defaults.items():
@@ -112,7 +131,7 @@ def ensure_settings_defaults():
 			s.set(k, v)
 			changed = True
 	# Check fields added after first install get their default once
-	for field, value in (("show_currency_code", 1),):
+	for field, value in (("show_currency_code", 1), ("auto_import_requirements", 1)):
 		if not frappe.db.sql("select 1 from `tabSingles` where doctype='Armoplast Estimation Settings' and field=%s", field):
 			s.set(field, value)
 			changed = True
@@ -150,4 +169,7 @@ def after_migrate():
 	create_custom_fields(custom_field_definitions(), update=True)
 	ensure_settings_defaults()
 	ensure_series()
+	from armoplast.estimation.flow import ensure_flow_block
+
+	ensure_flow_block()
 	frappe.clear_cache()

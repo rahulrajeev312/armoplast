@@ -123,3 +123,44 @@ def get_material_rate(item_code, company, uom, cf, currency, settings):
 
 def get_workstation_rate(workstation):
 	return flt(frappe.get_cached_value("Workstation", workstation, "hour_rate")) if workstation else 0.0
+
+
+def get_service_rate(item_code, supplier, company, uom, cf, currency, settings):
+	"""Estimation rate per `uom` for an external service.
+
+	Chain (per ``settings.service_rate_source``): the supplier's last submitted Purchase Order rate,
+	then the supplier's buying Price List, then the Item's last purchase rate.  ``Manual Only`` returns
+	Missing so the estimator must type the supplier's quote.  Missing is never costed as zero."""
+	result = None
+	mode = settings.get("service_rate_source") or "Supplier Last PO"
+	if mode != "Manual Only":
+		if mode == "Supplier Last PO" and supplier:
+			result = _from_supplier_po(item_code, supplier, uom, cf)
+		if not result:
+			pl = (frappe.db.get_value("Supplier", supplier, "default_price_list") if supplier else None) or settings.get("rate_price_list")
+			stock_uom = frappe.get_cached_value("Item", item_code, "stock_uom")
+			result = _from_price_list(item_code, uom, stock_uom, cf, pl, currency)
+		if not result and mode != "Buying Price List":
+			result = _from_last_purchase(item_code, cf)
+	if not result or flt(result["rate"]) <= 0:
+		result = {"rate": 0.0, "rate_source": MISSING, "rate_as_of": None}
+	result["rate_fetched_on"] = now_datetime()
+	stale_days = settings.get("service_rate_stale_days")
+	result["stale"] = bool(result.get("rate_as_of") and stale_days and date_diff(nowdate(), result["rate_as_of"]) > stale_days)
+	return result
+
+
+def _from_supplier_po(item_code, supplier, uom, cf):
+	row = frappe.db.sql(
+		"""select i.rate, i.uom, i.conversion_factor, p.transaction_date
+		from `tabPurchase Order` p join `tabPurchase Order Item` i on i.parent = p.name
+		where i.item_code = %s and p.supplier = %s and p.docstatus = 1
+		order by p.transaction_date desc, p.creation desc limit 1""",
+		(item_code, supplier),
+		as_dict=True,
+	)
+	if not row or flt(row[0].rate) <= 0:
+		return None
+	r = row[0]
+	rate = flt(r.rate) if r.uom == uom else flt(r.rate) / (flt(r.conversion_factor) or 1) * flt(cf)
+	return {"rate": rate, "rate_source": _("Last PO: {0}").format(supplier), "rate_as_of": r.transaction_date}

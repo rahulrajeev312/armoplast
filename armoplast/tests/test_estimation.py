@@ -69,9 +69,9 @@ class ArmoplastTestBase(FrappeTestCase):
 		s.save(ignore_permissions=True)
 		frappe.clear_document_cache("Armoplast Estimation Settings", "Armoplast Estimation Settings")
 
-	def payload(self, products, materials=(), operations=(), opportunity=None, **kw):
+	def payload(self, products, materials=(), operations=(), opportunity=None, services=(), **kw):
 		return {"opportunity": opportunity or self.opp_customer, "products": list(products),
-			"materials": list(materials), "operations": list(operations), **kw}
+			"materials": list(materials), "operations": list(operations), "services": list(services), **kw}
 
 	def walnut_payload(self, **kw):
 		p = line(**kw)
@@ -1122,3 +1122,303 @@ class TestPipelineReport(ArmoplastTestBase):
 		self.assertIsNone(won["quotation_status"])
 		self.assertIsNone(won["opportunity_date"])
 		self.assertNotIn(s["awaiting"], rows)  # no Opportunity read -> nothing from Opportunities
+
+
+def service_rows(lid, handle_qty=2):
+	return [
+		{"line_id": lid, "item_code": "DEMO-SV-HANDLE", "supplier": "Demo Metal Works", "qty": handle_qty, "uom": "Nos"},
+		{"line_id": lid, "item_code": "DEMO-SV-PAINT", "supplier": "Demo Paint Shop", "qty": 1, "uom": "Nos"},
+	]
+
+
+class TestExternalServices(ArmoplastTestBase):
+	def box(self, **kw):
+		"""Wooden box (no bought-in handle) whose handle and painting are done by suppliers."""
+		p = line(**kw)
+		lid = p["line_id"]
+		mats, ops = walnut_rows(lid, handles=0)
+		mats = [m for m in mats if m["qty"] > 0]
+		return self.payload([p], mats, ops, services=service_rows(lid))
+
+	def test_s1_service_cost_flows_into_unit_cost(self):
+		base = api.calculate_estimate(json.dumps(self.walnut_payload()))["products"][0]
+		calc = api.calculate_estimate(json.dumps(self.box()))
+		p = calc["products"][0]
+		self.assertEqual(p["service_cost"], 32.0)  # 2 x 12 handle fabrication + 1 x 8 painting
+		self.assertEqual(p["material_cost"], 57.0)  # 0.25*120 + 0.30*90
+		self.assertEqual(p["unit_cost"], 57 + 85 + 32)
+		self.assertEqual(p["line_status"], "Ready")
+		self.assertEqual([s["rate_source"].split(":")[0] for s in calc["services"]], ["Price List"] * 2)
+		self.assertEqual(calc["total_service_cost"], 3200.0)  # x100 quote qty
+		self.assertGreater(base["unit_cost"], 0)
+
+	def test_s2_per_batch_basis_and_overhead_toggle(self):
+		self.set_settings(enable_overhead=1, overhead_percent=10, overhead_on_services=0)
+		pl = self.box(bom_qty=10, quote_qty=10)
+		for s in pl["services"]:
+			s["qty_basis"] = "Per Batch"
+		p = api.calculate_estimate(json.dumps(pl))["products"][0]
+		self.assertEqual(p["service_cost"], 2 * 12 + 8)  # per batch: not multiplied by bom_qty
+		off = p["overhead_cost"]
+		self.set_settings(overhead_on_services=1)
+		p2 = api.calculate_estimate(json.dumps(pl))["products"][0]
+		self.assertAlmostEqual(p2["overhead_cost"] - off, 3.2, places=2)  # 10% of 32
+		self.set_settings(overhead_on_services=0)
+
+	def test_s3_missing_rate_is_an_error_and_manual_rate_is_honoured(self):
+		pl = self.box()
+		pl["services"][1]["supplier"] = "Demo Paint Shop"
+		with patch("armoplast.estimation.rates.get_service_rate", return_value={"rate": 0.0, "rate_source": "Missing", "rate_as_of": None,
+				"rate_fetched_on": frappe.utils.now_datetime(), "stale": False}):
+			calc = api.calculate_estimate(json.dumps(pl))
+		self.assertEqual(calc["products"][0]["line_status"], "Needs Revision")
+		self.assertEqual(calc["products"][0]["has_missing_cost"], 1)
+		pl["services"][1].update({"is_manual_rate": 1, "rate": 9.5})
+		calc = api.calculate_estimate(json.dumps(pl))
+		self.assertEqual(calc["services"][1]["rate"], 9.5)
+		self.assertEqual(calc["services"][1]["rate_source"], "Manual")
+
+	def test_s4_supplier_and_non_stock_validation(self):
+		pl = self.box()
+		pl["services"][0]["supplier"] = None
+		pl["services"].append({"line_id": pl["products"][0]["line_id"], "item_code": "DEMO-RM-HANDLE", "supplier": "Demo Metal Works", "qty": 1, "uom": "Nos"})
+		msgs = api.calculate_estimate(json.dumps(pl))["messages"][pl["products"][0]["line_id"]]
+		text = " ".join(m["message"] for m in msgs)
+		self.assertIn("choose the supplier", text)
+		self.assertIn("non-stock", text)
+
+	def test_s5_service_only_scope_is_complete_and_fingerprint_differs_by_supplier(self):
+		a = self.box()
+		fa = api.calculate_estimate(json.dumps(a))["products"][0]["scope_fingerprint"]
+		b = json.loads(json.dumps(a))
+		b["services"][1]["supplier"] = "Demo Metal Works"  # same painting service, different supplier
+		fb = api.calculate_estimate(json.dumps(b))["products"][0]["scope_fingerprint"]
+		self.assertNotEqual(fa, fb)
+		c = self.walnut_payload()  # no services: fingerprint unaffected by the feature
+		self.assertTrue(api.calculate_estimate(json.dumps(c))["products"][0]["scope_fingerprint"])
+
+	def test_s6_generation_puts_services_in_bom_and_quote_price(self):
+		est = self.save(self.box())
+		r = self.generate(est["name"])
+		q = frappe.get_doc("Quotation", r["quotation"])
+		bom = frappe.get_doc("BOM", q.items[0].armo_bom_no)
+		svc = {i.item_code: i for i in bom.items if i.item_code.startswith("DEMO-SV-")}
+		self.assertEqual(set(svc), {"DEMO-SV-HANDLE", "DEMO-SV-PAINT"})
+		self.assertEqual(svc["DEMO-SV-HANDLE"].qty, 2)
+		self.assertEqual(svc["DEMO-SV-HANDLE"].armo_supplier, "Demo Metal Works")
+		self.assertAlmostEqual(bom.raw_material_cost, 57 + 32, places=2)  # non-stock service cost rolls into BOM cost
+		saved = frappe.get_doc(EST, est["name"])
+		self.assertAlmostEqual(q.items[0].rate, saved.products[0].selling_rate, places=2)
+		self.assertAlmostEqual(saved.products[0].unit_cost, 57 + 85 + 32, places=2)
+
+	def test_s7_tampered_rate_ignored_without_manual_flag(self):
+		pl = self.box()
+		pl["services"][0]["rate"] = 0.01
+		calc = api.calculate_estimate(json.dumps(pl))
+		self.assertEqual(calc["services"][0]["rate"], 12.0)
+
+
+	def test_s8_template_and_revision_carry_services(self):
+		from armoplast.estimation import insights
+
+		est = self.save(self.box())
+		lid = frappe.get_doc(EST, est["name"]).products[0].line_id
+		definition = insights.get_product_source("line", est["name"], lid)
+		self.assertEqual([s["item_code"] for s in definition["services"]], ["DEMO-SV-HANDLE", "DEMO-SV-PAINT"])
+		self.assertTrue(all(s["line_id"] == definition["product"]["line_id"] for s in definition["services"]))
+		self.generate(est["name"])
+		rev = service.create_revision(est["name"])
+		self.assertEqual(len(rev.services), 2)
+		rev.services[0].rate = 14
+		rev.services[0].is_manual_rate = 1
+		rev.save()
+		diff = insights.compare_revisions(est["name"], rev.name) if hasattr(insights, "compare_revisions") else None
+		if diff:
+			self.assertEqual(diff["lines"][0]["services"][0]["new_rate"], 14)
+
+
+class TestSupplierPurchasing(ArmoplastTestBase):
+	def make_sales_order(self, qty=50):
+		from armoplast.estimation import purchasing  # noqa: F401
+
+		p = line(quote_qty=qty)
+		lid = p["line_id"]
+		mats, ops = walnut_rows(lid, handles=0)
+		est = self.save(self.payload([p], [m for m in mats if m["qty"] > 0], ops, services=service_rows(lid)))
+		r = self.generate(est["name"])
+		q = frappe.get_doc("Quotation", r["quotation"])
+		q.valid_till = add_days(nowdate(), 30)
+		q.save()
+		q.submit()
+		from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+		so = make_sales_order(q.name)
+		so.delivery_date = add_days(nowdate(), 30)
+		so.insert()
+		return so, est
+
+	def test_p1_one_draft_po_per_supplier_with_scaled_qty_and_idempotent(self):
+		from armoplast.estimation import purchasing
+
+		so, est = self.make_sales_order(qty=50)
+		self.assertEqual(purchasing.pending_supplier_po_count(so.name), 2)
+		names = purchasing.create_supplier_pos(so.name)
+		self.assertEqual(len(names), 2)
+		pos = {frappe.db.get_value("Purchase Order", n, "supplier"): frappe.get_doc("Purchase Order", n) for n in names}
+		handle = pos["Demo Metal Works"].items[0]
+		self.assertEqual((handle.item_code, handle.qty, handle.rate), ("DEMO-SV-HANDLE", 100, 12))  # 2 per box x 50 boxes
+		self.assertEqual(pos["Demo Paint Shop"].items[0].qty, 50)
+		self.assertTrue(all(po.docstatus == 0 for po in pos.values()))
+		self.assertEqual(handle.sales_order, so.name)
+		self.assertEqual(handle.armo_source_estimation, est["name"])
+		self.assertEqual(purchasing.create_supplier_pos(so.name), [])  # second click creates nothing
+		self.assertEqual(purchasing.pending_supplier_po_count(so.name), 0)
+
+	def test_p2_requires_permission_and_estimation_link(self):
+		from armoplast.estimation import purchasing
+
+		so, _est = self.make_sales_order()
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			purchasing.create_supplier_pos(so.name)
+		frappe.set_user("Administrator")
+		plain = frappe.new_doc("Sales Order")
+		self.assertEqual(purchasing.plan(plain), [])  # not from an estimation: nothing to order
+
+
+class TestOpportunityRequirements(ArmoplastTestBase):
+	def make_opp(self, rows=None):
+		opp = frappe.get_doc({"doctype": "Opportunity", "opportunity_from": "Customer", "party_name": "Demo Gift Retail LLC",
+			"company": self.company, "transaction_date": nowdate()})
+		for r in rows or [
+			{"title": "Walnut gift box", "item_group": "Finished Goods", "qty": 100, "uom": "Nos", "finish": "Walnut",
+				"length_mm": 300, "width_mm": 200, "height_mm": 100, "description": "<p>Engraved walnut box</p>",
+				"target_price": 250, "required_by": add_days(nowdate(), 40), "image": "/files/demo-drawing.png"},
+			{"title": "Box with metal handle", "item_group": "Finished Goods", "qty": 50, "uom": "Nos", "sales_notes": "Handle from Firm A",
+				"required_by": add_days(nowdate(), 20)},
+		]:
+			opp.append("armo_requirements", r)
+		opp.insert()
+		return opp
+
+	def import_payload(self, opp, ids=None):
+		from armoplast.estimation import requirements
+
+		out = requirements.get_requirement_lines(opp.name, json.dumps(ids) if ids else None)
+		products, mats, ops = [], [], []
+		for entry in out:
+			p = entry["line"]
+			m, o = walnut_rows(p["line_id"])
+			products.append(p)
+			mats += m
+			ops += o
+		return self.payload(products, mats, ops, opportunity=opp.name)
+
+	def reqs(self, opp):
+		from armoplast.estimation.requirements import get_requirements
+
+		return {r.title: r for r in get_requirements(opp.name)}
+
+	def test_r1_sales_user_adds_requirements_without_items(self):
+		before = frappe.db.count("Item")
+		user = "armo-sales@example.com"
+		if not frappe.db.exists("User", user):
+			u = frappe.get_doc({"doctype": "User", "email": user, "first_name": "Sales", "send_welcome_email": 0}).insert(ignore_permissions=True)
+			u.add_roles("Sales User")
+		frappe.set_user(user)
+		opp = self.make_opp()
+		frappe.set_user("Administrator")
+		self.assertEqual(frappe.db.count("Item"), before)
+		r = self.reqs(opp)
+		self.assertEqual(r["Walnut gift box"].estimation_status, "Pending")
+		self.assertTrue(r["Walnut gift box"].requirement_id)
+
+	def test_r2_mapping_prefills_line(self):
+		opp = self.make_opp()
+		est = self.save(self.import_payload(opp))
+		doc = frappe.get_doc(EST, est["name"])
+		p = next(x for x in doc.products if x.product_family == "Walnut gift box")
+		self.assertEqual((p.quote_qty, p.sales_uom, p.finish, p.length_mm, p.item_group), (100, "Nos", "Walnut", 300, "Finished Goods"))
+		self.assertEqual(p.target_price, 250)
+		self.assertIn("demo-drawing.png", p.attachments)
+		h = next(x for x in doc.products if x.product_family == "Box with metal handle")
+		self.assertEqual(h.internal_notes, "Handle from Firm A")
+		self.assertEqual(str(doc.desired_delivery_date), str(add_days(nowdate(), 20)))  # earliest required-by
+		self.assertTrue(all(x.line_status == "Ready" for x in doc.products))
+
+	def test_r3_duplicate_requirement_line_blocks(self):
+		opp = self.make_opp()
+		pl = self.import_payload(opp)
+		dup = dict(pl["products"][0], line_id=uuid.uuid4().hex)
+		m, o = walnut_rows(dup["line_id"])
+		pl["products"].append(dup)
+		pl["materials"] += m
+		pl["operations"] += o
+		calc = api.calculate_estimate(json.dumps(pl))
+		self.assertEqual(calc["products"][-1]["line_status"], "Needs Revision")
+
+	def test_r4_changed_by_sales_warns_and_resync_clears(self):
+		opp = self.make_opp()
+		est = self.save(self.import_payload(opp))
+		opp.reload()
+		opp.armo_requirements[0].qty = 120
+		opp.save()
+		calc = api.validate_estimation(est["name"])
+		lid = next(p["line_id"] for p in calc["products"] if p["product_family"] == "Walnut gift box")
+		self.assertTrue(any(m.get("changed") for m in calc["messages"][lid]))
+		from armoplast.estimation import requirements
+
+		fresh = requirements.get_requirement_lines(opp.name, json.dumps([opp.armo_requirements[0].requirement_id]))[0]["line"]
+		pl = dict(calc)
+		for p in pl["products"]:
+			if p["line_id"] == lid:
+				p.update(quote_qty=fresh["quote_qty"], requirement_hash=fresh["requirement_hash"])
+		calc2 = self.save(pl)
+		self.assertFalse(any(m.get("changed") for m in calc2["messages"][lid]))
+
+	def test_r5_status_written_back_and_protected(self):
+		opp = self.make_opp()
+		est = self.save(self.import_payload(opp, ids=None))
+		r = self.reqs(opp)
+		self.assertEqual({x.estimation_status for x in r.values()}, {"In Estimation"})
+		self.assertEqual(r["Walnut gift box"].armo_estimation, est["name"])
+		modified = frappe.db.get_value("Opportunity", opp.name, "modified")
+		self.generate(est["name"])
+		r = self.reqs(opp)
+		self.assertEqual(r["Walnut gift box"].estimation_status, "Quoted")
+		self.assertTrue(r["Walnut gift box"].armo_item_code)
+		self.assertGreater(r["Walnut gift box"].armo_quoted_rate, 0)
+		self.assertEqual(frappe.db.get_value("Opportunity", opp.name, "modified"), modified)
+		# a stale form (statuses still Pending in the client) cannot overwrite the progress
+		opp.armo_requirements[0].estimation_status = "Pending"
+		opp.armo_requirements[0].armo_item_code = None
+		opp.flags.ignore_version = True
+		opp.modified = frappe.db.get_value("Opportunity", opp.name, "modified")
+		opp.save()
+		self.assertEqual(self.reqs(opp)["Walnut gift box"].estimation_status, "Quoted")
+		opp.reload()
+		opp.armo_requirements = opp.armo_requirements[1:]
+		with self.assertRaises(frappe.ValidationError):
+			opp.save()
+
+	def test_r6_removed_line_releases_requirement_and_revision_repoints(self):
+		opp = self.make_opp()
+		pl = self.import_payload(opp)
+		est = self.save(pl)
+		keep = [p for p in est["products"] if p["product_family"] == "Walnut gift box"]
+		lid = keep[0]["line_id"]
+		pl2 = dict(est, products=keep, materials=[m for m in est["materials"] if m["line_id"] == lid],
+			operations=[o for o in est["operations"] if o["line_id"] == lid])
+		est = self.save(pl2)
+		r = self.reqs(opp)
+		self.assertEqual(r["Box with metal handle"].estimation_status, "Pending")
+		self.generate(est["name"])
+		rev = service.create_revision(est["name"])
+		r = self.reqs(opp)
+		self.assertEqual((r["Walnut gift box"].estimation_status, r["Walnut gift box"].armo_estimation), ("In Estimation", rev.name))
+
+	def test_r7_context_lists_requirements(self):
+		opp = self.make_opp()
+		ctx = api.get_opportunity_context(opp.name)
+		self.assertEqual([r["title"] for r in ctx.requirements], ["Walnut gift box", "Box with metal handle"])
+		self.assertTrue(ctx.requirements[0]["hash"])

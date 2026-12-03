@@ -47,7 +47,7 @@ def final_item_name(p, max_length=140):
 	return (_clean(p.item_name_override) or p.proposed_item_name or "Custom Product")[:max_length]
 
 
-def scope_fingerprint(p, materials, operations):
+def scope_fingerprint(p, materials, operations, services=()):
 	payload = {
 		"item_group": p.item_group or "",
 		"family": _clean(p.product_family).lower(),
@@ -68,6 +68,8 @@ def scope_fingerprint(p, materials, operations):
 		"operations": [
 			[op.operation or "", op.workstation or "", "%.4f" % flt(op.batch_minutes)] for op in operations
 		],
+		# omitted when empty so fingerprints of existing (service-less) estimations do not change
+		**({"services": sorted([s.item_code or "", s.supplier or "", s.uom or "", "%.6f" % flt(s.batch_qty)] for s in services)} if services else {}),
 	}
 	raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
 	return hashlib.sha256(raw.encode()).hexdigest()

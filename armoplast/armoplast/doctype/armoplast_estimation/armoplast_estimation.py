@@ -29,6 +29,9 @@ class ArmoplastEstimation(Document):
 		for event, line_id, details in self.flags.pop("armo_audit_events", None) or []:
 			log_event(event, self.name, details, line_id=line_id)
 		service.link_uploaded_files(self)
+		from armoplast.estimation.requirements import sync_status
+
+		sync_status(self)
 
 	def on_trash(self):
 		if self.quotation or self.status in service.LOCKED_STATUSES:

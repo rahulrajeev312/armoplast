@@ -7,3 +7,5 @@
 armoplast.patches.v1.rename_superseded_to_revised
 armoplast.patches.v1.backfill_cost_split
 armoplast.patches.v1.backfill_quotation_submitted_on
+armoplast.patches.v1.add_external_services
+armoplast.patches.v1.add_opportunity_requirements

@@ -85,7 +85,17 @@ def compute_operation(op, bom_qty, precision):
 	return cost
 
 
-def compute_product(p, materials, operations, settings, precision):
+def compute_service(s, bom_qty, precision):
+	"""External service: supplier-performed work, no wastage."""
+	qty = D(s.qty)
+	batch_qty = qty * bom_qty if (s.qty_basis or "Per Unit") == "Per Unit" else qty
+	amount = batch_qty * D(s.rate)
+	s.batch_qty = qty_out(batch_qty)
+	s.amount = money(amount, precision)
+	return amount
+
+
+def compute_product(p, materials, operations, settings, precision, services=()):
 	"""Compute one product line in place. Returns a Messages object."""
 	msgs = Messages()
 	bom_qty = D(p.bom_qty)
@@ -102,9 +112,17 @@ def compute_product(p, materials, operations, settings, precision):
 	for op in operations:
 		operation_cost += compute_operation(op, bom_qty, precision)
 
+	service_cost = ZERO
+	for s in services:
+		service_cost += compute_service(s, bom_qty, precision)
+
 	additional = D(p.additional_cost)
 	base = material_cost + waste_cost + operation_cost + additional
+	if settings.get("overhead_on_services"):
+		base += service_cost
 	overhead = base * D(settings.overhead_percent) / HUNDRED if settings.enable_overhead else ZERO
+	if not settings.get("overhead_on_services"):
+		base += service_cost
 	batch_cost = base + overhead
 	unit_cost = batch_cost / bom_qty if bom_qty > 0 else ZERO
 	cf = D(p.uom_conversion_factor or 1)
@@ -140,6 +158,7 @@ def compute_product(p, materials, operations, settings, precision):
 	p.material_cost = money(material_cost, precision)
 	p.wastage_cost = money(waste_cost, precision)
 	p.operation_cost = money(operation_cost, precision)
+	p.service_cost = money(service_cost, precision)
 	p.overhead_cost = money(overhead, precision)
 	p.batch_cost = money(batch_cost, precision)
 	p.unit_cost = money(unit_cost, precision)
@@ -171,7 +190,7 @@ def compute_totals(doc, precision):
 	Each line's batch components are scaled to the quoted quantity:
 	factor = quote qty × stock units per selling unit ÷ BOM output qty.
 	The split is reconciled to the rounded total so the parts always add up exactly."""
-	cost = amount = mat = ops = other = ZERO
+	cost = amount = mat = ops = svc = other = ZERO
 	for p in doc.products:
 		cost += D(p.line_cost)
 		amount += D(p.line_amount)
@@ -180,17 +199,20 @@ def compute_totals(doc, precision):
 			factor = D(p.quote_qty) * D(p.uom_conversion_factor or 1) / bom_qty
 			mat += (D(p.material_cost) + D(p.wastage_cost)) * factor
 			ops += D(p.operation_cost) * factor
+			svc += D(p.service_cost) * factor
 			other += (D(p.overhead_cost) + D(p.additional_cost)) * factor
 	gp = amount - cost
 	total = Decimal(money(cost, precision))
 	mat_r, ops_r = Decimal(money(mat, precision)), Decimal(money(ops, precision))
-	other_r = total - mat_r - ops_r
+	svc_r = Decimal(money(svc, precision))
+	other_r = total - mat_r - ops_r - svc_r
 	if other <= 0 and abs(other_r) < Decimal("0.05"):  # pure rounding residue: keep it inside operations
 		ops_r += other_r
 		other_r = ZERO
 	doc.product_count = len(doc.products)
 	doc.total_material_cost = float(mat_r)
 	doc.total_operation_cost = float(ops_r)
+	doc.total_service_cost = float(svc_r)
 	doc.total_other_cost = float(other_r)
 	doc.total_estimated_cost = float(total)
 	doc.total_quotation_amount = money(amount, precision)

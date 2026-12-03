@@ -35,10 +35,12 @@
   "products",
   "materials",
   "operations",
+  "services",
   "totals_section",
   "product_count",
   "total_material_cost",
   "total_operation_cost",
+  "total_service_cost",
   "total_other_cost",
   "total_estimated_cost",
   "cb_tot",
@@ -241,6 +243,12 @@
    "options": "Armoplast Estimate Operation"
   },
   {
+   "fieldname": "services",
+   "fieldtype": "Table",
+   "label": "External Services",
+   "options": "Armoplast Estimate Service"
+  },
+  {
    "fieldname": "totals_section",
    "fieldtype": "Section Break",
    "label": "Estimated Totals"
@@ -262,6 +270,13 @@
    "fieldname": "total_operation_cost",
    "fieldtype": "Currency",
    "label": "Operations",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_service_cost",
+   "fieldtype": "Currency",
+   "label": "External Services",
    "options": "currency",
    "read_only": 1
   },

@@ -48,6 +48,51 @@ def get_material_defaults(item_code, company, uom=None):
 
 
 @frappe.whitelist()
+def get_service_defaults(item_code, company, supplier=None, uom=None):
+	"""Defaults + estimation rate for an external service item performed by `supplier`."""
+	_require("read")
+	frappe.has_permission("Item", "read", item_code, throw=True)
+	item = frappe.db.get_value("Item", item_code, ["item_name", "stock_uom", "description", "is_stock_item"], as_dict=True)
+	if not item:
+		frappe.throw(_("Item {0} not found").format(item_code))
+	if not supplier:  # suggest the item's default supplier
+		supplier = frappe.db.get_value("Item Supplier", {"parent": item_code, "parenttype": "Item"}, "supplier")
+	uom = uom or item.stock_uom
+	cf = rates.get_conversion_factor(item_code, uom, item.stock_uom)
+	out = {"item_code": item_code, "item_name": item.item_name, "description": frappe.utils.strip_html(item.description or "")[:500],
+		"stock_uom": item.stock_uom, "uom": uom, "conversion_factor": cf, "supplier": supplier, "uom_error": None,
+		"is_stock_item": item.is_stock_item}
+	if not cf:
+		out["uom_error"] = _("No conversion from {0} to {1}").format(uom, item.stock_uom)
+		return out
+	currency = frappe.get_cached_value("Company", company, "default_currency")
+	out.update(rates.get_service_rate(item_code, supplier, company, uom, cf, currency, get_settings()))
+	return out
+
+
+@frappe.whitelist()
+def create_service_item(item_name, uom=None):
+	"""Create a non-stock purchase Item for an outside service (e.g. "Powder coating")."""
+	_require("write")
+	frappe.has_permission("Item", "create", throw=True)
+	settings = get_settings()
+	group = settings.service_item_group or frappe.db.get_value("Item Group", {"item_group_name": "Services"}, "name")
+	if not group:
+		frappe.throw(_("Set 'Item Group for New Service Items' in Armoplast Estimation Settings first"))
+	item_name = (item_name or "").strip()
+	if not item_name:
+		frappe.throw(_("Enter a service name"))
+	existing = frappe.db.get_value("Item", {"item_name": item_name, "is_stock_item": 0, "is_purchase_item": 1}, "name")
+	if existing:
+		return existing
+	item = frappe.get_doc({"doctype": "Item", "item_code": item_name[:140], "item_name": item_name[:140], "item_group": group,
+		"stock_uom": uom or settings.default_stock_uom or "Nos", "is_stock_item": 0, "is_purchase_item": 1, "is_sales_item": 0,
+		"include_item_in_manufacturing": 0, "description": item_name})
+	item.insert()
+	return item.name
+
+
+@frappe.whitelist()
 def get_operation_defaults(operation, workstation=None, company=None):
 	_require("read")
 	op = frappe.db.get_value("Operation", operation, ["name", "workstation", "description"], as_dict=True)

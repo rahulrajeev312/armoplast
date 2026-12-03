@@ -28,13 +28,14 @@ def _clean_row(row, line_id=None, drop=frozenset()):
 	return out
 
 
-def _definition(product, materials, operations):
+def _definition(product, materials, operations, services=()):
 	"""A reusable product definition with fresh line ids (nothing generated attached)."""
 	line_id = uuid.uuid4().hex
 	return {
 		"product": _clean_row(product, line_id, PRODUCT_GENERATED),
 		"materials": [_clean_row(m, line_id) for m in materials],
 		"operations": [_clean_row(o, line_id) for o in operations],
+		"services": [_clean_row(v, line_id) for v in services],
 	}
 
 
@@ -78,21 +79,22 @@ def get_product_source(kind, name, line_id=None):
 		t = frappe.get_doc(TEMPLATE, name)
 		t.check_permission("read")
 		data = json.loads(t.payload or "{}")
-		return _definition(data.get("product") or {}, data.get("materials") or [], data.get("operations") or [])
+		return _definition(data.get("product") or {}, data.get("materials") or [], data.get("operations") or [], data.get("services") or [])
 	doc = frappe.get_doc(DOCTYPE, name)
 	doc.check_permission("read")
 	p = next((x for x in doc.products if x.line_id == line_id), None)
 	if not p:
 		frappe.throw(_("Product line not found"))
 	return _definition(p.as_dict(), [m.as_dict() for m in service.rows_for(doc, "materials", line_id)],
-		[o.as_dict() for o in service.rows_for(doc, "operations", line_id)])
+		[o.as_dict() for o in service.rows_for(doc, "operations", line_id)],
+		[v.as_dict() for v in service.rows_for(doc, "services", line_id)])
 
 
 @frappe.whitelist(methods=["POST"])
 def save_product_template(title, payload):
 	frappe.has_permission(TEMPLATE, "create", throw=True)
 	data = json.loads(payload) if isinstance(payload, str) else payload
-	definition = _definition(data.get("product") or {}, data.get("materials") or [], data.get("operations") or [])
+	definition = _definition(data.get("product") or {}, data.get("materials") or [], data.get("operations") or [], data.get("services") or [])
 	p = definition["product"]
 	summary = strip_html(p.get("description") or "")[:200]
 	t = frappe.get_doc({"doctype": TEMPLATE, "title": (title or "").strip() or p.get("product_family") or _("Product Template"),
@@ -148,7 +150,7 @@ def compare_revisions(old, new):
 	for p in b.products:
 		o = old_lines.pop(p.line_id, None)
 		entry = {"line_id": p.line_id, "title": p.item_name_override or p.proposed_item_name, "state": "added" if not o else "same",
-			"fields": [], "materials": [], "operations": []}
+			"fields": [], "materials": [], "operations": [], "services": []}
 		if o:
 			for f in PRODUCT_COMPARE:
 				if str(o.get(f) or "") != str(p.get(f) or ""):
@@ -165,12 +167,18 @@ def compare_revisions(old, new):
 				if not x or not y or flt(x.batch_minutes) != flt(y.batch_minutes) or flt(x.hour_rate) != flt(y.hour_rate):
 					entry["operations"].append({"operation": op, "old_minutes": x and x.batch_minutes, "new_minutes": y and y.batch_minutes,
 						"old_rate": x and x.hour_rate, "new_rate": y and y.hour_rate})
-			if entry["fields"] or entry["materials"] or entry["operations"] or o.scope_fingerprint != p.scope_fingerprint:
+			osv, nsv = rows(a, "services", o.line_id, "item_code"), rows(b, "services", p.line_id, "item_code")
+			for code in sorted(set(osv) | set(nsv)):
+				x, y = osv.get(code), nsv.get(code)
+				if not x or not y or flt(x.qty) != flt(y.qty) or flt(x.rate) != flt(y.rate) or x.supplier != y.supplier:
+					entry["services"].append({"item_code": code, "old_qty": x and x.qty, "new_qty": y and y.qty, "old_rate": x and x.rate,
+						"new_rate": y and y.rate, "old_supplier": x and x.supplier, "new_supplier": y and y.supplier})
+			if entry["fields"] or entry["materials"] or entry["operations"] or entry["services"] or o.scope_fingerprint != p.scope_fingerprint:
 				entry["state"] = "changed"
 		out["lines"].append(entry)
 	for o in old_lines.values():
 		out["lines"].append({"line_id": o.line_id, "title": o.item_name_override or o.proposed_item_name, "state": "removed",
-			"fields": [], "materials": [], "operations": []})
+			"fields": [], "materials": [], "operations": [], "services": []})
 	return out
 
 

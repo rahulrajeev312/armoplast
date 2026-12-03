@@ -1,0 +1,23 @@
+{
+ "aggregate_function_based_on": "",
+ "color": "#5E64FF",
+ "creation": "2026-11-19 14:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Number Card",
+ "document_type": "Work Order",
+ "dynamic_filters_json": "[[\"Work Order\",\"company\",\"=\",\"frappe.defaults.get_user_default(\\\"Company\\\")\"]]",
+ "filters_json": "[[\"Work Order\", \"docstatus\", \"=\", 1, false], [\"Work Order\", \"status\", \"in\", [\"Not Started\", \"In Process\"], false]]",
+ "function": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "label": "Work Orders In Process",
+ "modified": "2026-11-19 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Work Orders In Process",
+ "owner": "Administrator",
+ "show_percentage_stats": 1,
+ "stats_time_interval": "Monthly",
+ "type": "Document Type"
+}

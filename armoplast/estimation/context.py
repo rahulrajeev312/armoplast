@@ -50,6 +50,12 @@ def get_opportunity_context(opportunity):
 		{"item_code": i.item_code, "item_name": i.item_name, "qty": i.qty, "uom": i.uom, "description": strip_html(i.description or "")}
 		for i in (opp.items or [])
 	]
+	from armoplast.estimation.requirements import get_requirements, requirement_hash
+
+	ctx.requirements = [
+		dict(r, description=r.description or "", hash=requirement_hash(r)) for r in get_requirements(opp.name)
+	]
+	ctx.auto_import_requirements = settings.auto_import_requirements
 	ctx.notes = [
 		{"note": strip_html(n.note or ""), "added_by": n.added_by, "added_on": n.added_on}
 		for n in (opp.get("notes") or [])

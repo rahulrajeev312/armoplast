@@ -8,8 +8,12 @@ const ARMO_PRODUCT_FIELDS = [
 	"line_id", "item_group", "product_family", "description", "image", "attachments", "length_mm", "width_mm", "height_mm",
 	"material_spec", "finish", "engraving", "color", "other_specs", "internal_notes", "quote_qty", "sales_uom",
 	"stock_uom", "uom_conversion_factor", "bom_qty", "item_name_override", "pricing_mode", "target_margin",
-	"markup", "selling_rate", "additional_cost", "additional_cost_note",
+	"markup", "selling_rate", "additional_cost", "additional_cost_note", "opportunity_requirement", "requirement_hash",
 ];
+const ARMO_REQ_FIELDS = { product_family: "Product / requirement", item_group: "Item Group", quote_qty: "Qty", sales_uom: "UOM",
+	description: "Scope", length_mm: "Length (mm)", width_mm: "Width (mm)", height_mm: "Height (mm)", material_spec: "Material",
+	finish: "Finish", engraving: "Engraving", color: "Color", other_specs: "Other specs", internal_notes: "Notes for estimator",
+	image: "Drawing", attachments: "Files" };
 const ARMO_HEADER_FIELDS = ["company", "currency", "opportunity_from", "party_name", "customer_name", "contact_person",
 	"contact_mobile", "contact_email", "opportunity_owner", "opportunity_date", "expected_closing"];
 
@@ -84,6 +88,7 @@ const RATE_BADGE = (source) => {
 	if (source === "Manual") return { code: __("MANUAL"), title: __("Manual rate (audited)"), cls: "warn" };
 	if (source.startsWith("Price List")) return { code: "PL", title: source };
 	if (source.startsWith("Valuation")) return { code: "VAL", title: source };
+	if (source.startsWith("Last PO")) return { code: "PO", title: source };
 	if (source.startsWith("Last Purchase")) return { code: "LPR", title: source };
 	return { code: source.slice(0, 4).toUpperCase(), title: source };
 };
@@ -192,7 +197,7 @@ class ArmoEstimationPage {
 	}
 
 	blank_doc() {
-		return { name: null, status: "Draft", revision: 1, products: [], materials: [], operations: [], messages: {}, item_code_preview: {}, revision_chain: [] };
+		return { name: null, status: "Draft", revision: 1, products: [], materials: [], operations: [], services: [], messages: {}, item_code_preview: {}, revision_chain: [] };
 	}
 
 	get locked() {
@@ -299,6 +304,7 @@ class ArmoEstimationPage {
 					<div class="armo-field" data-ctl="selling_price_list"></div>
 					<div class="armo-field" data-ctl="tc_name"></div>
 				</div>
+				<div class="armo-reqs"></div>
 				<details class="armo-enquiry"><summary>${__("Enquiry notes & attachments")}</summary><div class="armo-enquiry__body"></div></details>
 			</section>
 			<section class="armo-result" aria-live="polite"></section>
@@ -372,6 +378,10 @@ class ArmoEstimationPage {
 			ARMO_HEADER_FIELDS.forEach((k) => (this.doc[k] = this.ctx[k]));
 			this.mark_dirty();
 			this.render();
+			const pending = (this.ctx.requirements || []).filter((r) => r.estimation_status !== "Quoted");
+			if (!this.doc.name && !this.doc.products.length && this.ctx.auto_import_requirements && pending.length) {
+				return this.import_requirements(pending.map((r) => r.requirement_id), true);
+			}
 			if (this.doc.products.length) this.recalc();
 		});
 		if (this.locked) {
@@ -493,6 +503,7 @@ class ArmoEstimationPage {
 				ArmoNotify.show(__("Opportunity details refreshed"), "success");
 			});
 		});
+		this.render_requirements();
 		this.$root.find(".armo-alerts").html((c.warnings || []).map((w) => `<div class="armo-alert">${esc(w)}</div>`).join(""));
 		const notes = (c.notes || []).map((n) => `<li>${esc(n.note)} <span class="armo-muted">— ${esc(n.added_by || "")}</span></li>`).join("");
 		const items = (c.enquiry_items || []).map((i) => `<li>${esc(i.item_name || i.item_code)} × ${esc(i.qty)} ${esc(i.uom || "")}</li>`).join("");
@@ -505,6 +516,46 @@ class ArmoEstimationPage {
 			<div><h6>${__("Attachments")}</h6>${files ? `<ul>${files}</ul>` : `<div class="armo-muted">${__("None")}</div>`}</div>`);
 		Object.values(this.header_controls || {}).forEach((ctl) => ctl.$input && ctl.$input.prop("disabled", this.locked));
 		this.opp_control && this.opp_control.$input && this.opp_control.$input.prop("disabled", this.locked);
+	}
+
+	// ---- sales requirements (Opportunity > Product Requirements)
+	render_requirements() {
+		const reqs = (this.ctx && this.ctx.requirements) || [];
+		const $box = this.$root.find(".armo-reqs");
+		if (!reqs.length) return $box.html(this.doc.opportunity ? `<div class="armo-muted armo-reqs__empty">${__("No product requirements on this Opportunity — sales can add them in its Product Requirements tab.")}</div>` : "");
+		const here = new Set(this.doc.products.map((p) => p.opportunity_requirement).filter(Boolean));
+		const avail = reqs.filter((r) => !here.has(r.requirement_id) && r.estimation_status !== "Quoted");
+		const chip = (r) => here.has(r.requirement_id) ? `<span class="armo-chip armo-chip--ok">${__("In this estimation")}</span>`
+			: r.estimation_status === "Quoted" ? `<span class="armo-chip">${__("Quoted")} · ${esc(r.armo_estimation || "")}</span>`
+			: r.estimation_status === "In Estimation" ? `<span class="armo-chip armo-chip--warn">${__("In {0}", [esc(r.armo_estimation || "")])}</span>`
+			: `<span class="armo-chip armo-chip--muted">${__("Pending")}</span>`;
+		$box.html(`
+			<div class="armo-reqs__head"><h6>${__("Product requirements from sales")} <span class="armo-muted">(${reqs.length})</span></h6>
+				${!this.locked && avail.length ? `<button class="btn btn-xs btn-default armo-req-all">${__("Add all ({0})", [avail.length])}</button>` : ""}</div>
+			<ul class="armo-reqs__list">${reqs.map((r) => `<li>
+				<b>${esc(r.title)}</b> <span class="armo-muted">× ${esc(r.qty)} ${esc(r.uom || "")}${r.required_by ? ` · ${__("by {0}", [esc(frappe.datetime.str_to_user(r.required_by))])}` : ""}${r.target_price ? ` · ${__("target {0}", [this.money(r.target_price)])}` : ""}</span>
+				${chip(r)}
+				${!this.locked && !here.has(r.requirement_id) && r.estimation_status !== "Quoted" ? `<button class="btn btn-xs btn-link armo-req-add" data-id="${esc(r.requirement_id)}">+ ${__("Add")}</button>` : ""}
+			</li>`).join("")}</ul>`);
+		$box.find(".armo-req-add").on("click", (e) => this.import_requirements([e.currentTarget.dataset.id]));
+		$box.find(".armo-req-all").on("click", () => this.import_requirements(avail.map((r) => r.requirement_id)));
+	}
+
+	import_requirements(ids, auto) {
+		if (!ids.length || this.locked) return Promise.resolve();
+		return frappe.xcall("armoplast.estimation.requirements.get_requirement_lines", { opportunity: this.doc.opportunity, requirement_ids: JSON.stringify(ids) })
+			.then((rows) => {
+				const here = new Set(this.doc.products.map((p) => p.opportunity_requirement).filter(Boolean));
+				const lines = rows.map((r) => r.line).filter((l) => !here.has(l.opportunity_requirement));
+				this.doc.products.push(...lines);
+				this.mark_dirty();
+				return this.recalc().then(() => {
+					this.render();
+					ArmoNotify.show(auto
+						? __("{0} product requirement(s) from sales added — open each line to add materials, operations and pricing", [lines.length])
+						: __("{0} requirement(s) added", [lines.length]), "success");
+				});
+			});
 	}
 
 	// ---- generated / result panel
@@ -766,11 +817,12 @@ class ArmoEstimationPage {
 		}
 		if (action === "remove") {
 			return frappe.confirm(__("Remove {0} selected line(s)?", [lines.length]), () => {
-				const snapshot = clone({ products: this.doc.products, materials: this.doc.materials, operations: this.doc.operations });
+				const snapshot = clone({ products: this.doc.products, materials: this.doc.materials, operations: this.doc.operations, services: this.doc.services });
 				const ids = new Set(lines.map((p) => p.line_id));
 				this.doc.products = this.doc.products.filter((p) => !ids.has(p.line_id));
 				this.doc.materials = this.doc.materials.filter((r) => !ids.has(r.line_id));
 				this.doc.operations = this.doc.operations.filter((r) => !ids.has(r.line_id));
+				this.doc.services = (this.doc.services || []).filter((r) => !ids.has(r.line_id));
 				this.selected.clear();
 				this.mark_dirty();
 				this.recalc().then(() => this.render());
@@ -790,7 +842,7 @@ class ArmoEstimationPage {
 		const missing = d.products.filter((p) => p.has_missing_cost).length;
 		const issues = d.products.filter((p) => ["Incomplete", "Needs Revision"].includes(p.line_status)).length;
 		const cost = num(d.total_estimated_cost), value = num(d.total_quotation_amount), gp = num(d.total_estimated_gp);
-		const mat = num(d.total_material_cost), ops = num(d.total_operation_cost), other = num(d.total_other_cost);
+		const mat = num(d.total_material_cost), ops = num(d.total_operation_cost), svc = num(d.total_service_cost), other = num(d.total_other_cost);
 		const share = (part, whole) => (whole > 0 ? pct((part / whole) * 100) : "0%");
 		// the bar shows how the quotation value is made up; a loss shows as a cost-only bar with a warning
 		const seg = (v) => (value > 0 ? Math.max(0, (Math.max(v, 0) / Math.max(value, cost)) * 100) : 0);
@@ -798,12 +850,14 @@ class ArmoEstimationPage {
 			<div class="armo-split" role="img" aria-label="${__("Quotation value split: materials {0}, operations {1}, other {2}, profit {3}", [share(mat, value), share(ops, value), share(other, value), share(gp, value)])}">
 				<span class="armo-split__seg armo-split__seg--mat" style="width:${seg(mat)}%" title="${__("Raw materials")}: ${share(mat, value)} ${__("of quotation value")}"></span>
 				<span class="armo-split__seg armo-split__seg--ops" style="width:${seg(ops)}%" title="${__("Operations")}: ${share(ops, value)} ${__("of quotation value")}"></span>
+				${svc > 0 ? `<span class="armo-split__seg armo-split__seg--svc" style="width:${seg(svc)}%" title="${__("External services")}: ${share(svc, value)} ${__("of quotation value")}"></span>` : ""}
 				${other > 0 ? `<span class="armo-split__seg armo-split__seg--oth" style="width:${seg(other)}%" title="${__("Overhead & additional")}: ${share(other, value)} ${__("of quotation value")}"></span>` : ""}
 				<span class="armo-split__seg armo-split__seg--gp" style="width:${seg(gp)}%" title="${__("Gross profit")}: ${share(gp, value)} ${__("of quotation value")}"></span>
 			</div>
 			<div class="armo-split__legend">
 				<span><i class="armo-split__dot armo-split__seg--mat"></i>${__("Raw materials")} ${share(mat, value)}</span>
 				<span><i class="armo-split__dot armo-split__seg--ops"></i>${__("Operations")} ${share(ops, value)}</span>
+				${svc > 0 ? `<span><i class="armo-split__dot armo-split__seg--svc"></i>${__("External services")} ${share(svc, value)}</span>` : ""}
 				${other > 0 ? `<span><i class="armo-split__dot armo-split__seg--oth"></i>${__("Overhead & additional")} ${share(other, value)}</span>` : ""}
 				<span><i class="armo-split__dot armo-split__seg--gp"></i>${gp < 0 ? __("Loss") : __("Profit")} ${share(gp, value)}</span>
 				<em>${__("% of quotation value")}</em>
@@ -814,6 +868,7 @@ class ArmoEstimationPage {
 					<h6>${__("Estimated cost")} <span class="armo-sum__count">${d.products.length} ${d.products.length === 1 ? __("product") : __("products")}</span></h6>
 					<div class="armo-sum__row"><span>${__("Raw materials")}</span><b>${this.money(mat)}</b><em>${share(mat, cost)}</em></div>
 					<div class="armo-sum__row"><span>${__("Operations")}</span><b>${this.money(ops)}</b><em>${share(ops, cost)}</em></div>
+					${svc > 0 ? `<div class="armo-sum__row"><span>${__("External services")}</span><b>${this.money(svc)}</b><em>${share(svc, cost)}</em></div>` : ""}
 					${other > 0 ? `<div class="armo-sum__row"><span>${__("Overhead & additional")}</span><b>${this.money(other)}</b><em>${share(other, cost)}</em></div>` : ""}
 					<div class="armo-sum__row armo-sum__row--total"><span>${__("Total cost")}</span><b>${this.money(cost)}</b><em>100%</em></div>
 				</div>
@@ -837,7 +892,7 @@ class ArmoEstimationPage {
 			name: d.name, modified: d.modified, opportunity: d.opportunity,
 			desired_delivery_date: d.desired_delivery_date, valid_till: d.valid_till,
 			selling_price_list: d.selling_price_list, tc_name: d.tc_name, estimator_notes: d.estimator_notes,
-			products: d.products, materials: d.materials, operations: d.operations,
+			products: d.products, materials: d.materials, operations: d.operations, services: d.services || [],
 		};
 	}
 
@@ -870,10 +925,12 @@ class ArmoEstimationPage {
 		const line_id = uid();
 		const p = Object.assign(clone(src), { line_id, item_code: null, bom_no: null, prev_item_code: null, prev_bom_no: null,
 			prev_fingerprint: null, generation_action: null, name: null, item_name_override: null });
+		this.doc.services = this.doc.services || [];
 		const copy_rows = (t) => this.doc[t].filter((r) => r.line_id === src.line_id).map((r) => Object.assign(clone(r), { line_id, name: null }));
 		this.doc.products.splice(idx + 1, 0, p);
 		this.doc.materials.push(...copy_rows("materials"));
 		this.doc.operations.push(...copy_rows("operations"));
+		this.doc.services.push(...copy_rows("services"));
 		if (quiet) return;
 		this.mark_dirty();
 		this.recalc();
@@ -881,11 +938,12 @@ class ArmoEstimationPage {
 	}
 
 	remove(idx) {
-		const snapshot = clone({ products: this.doc.products, materials: this.doc.materials, operations: this.doc.operations });
+		const snapshot = clone({ products: this.doc.products, materials: this.doc.materials, operations: this.doc.operations, services: this.doc.services });
 		const p = this.doc.products[idx];
 		this.doc.products.splice(idx, 1);
 		this.doc.materials = this.doc.materials.filter((r) => r.line_id !== p.line_id);
 		this.doc.operations = this.doc.operations.filter((r) => r.line_id !== p.line_id);
+		this.doc.services = (this.doc.services || []).filter((r) => r.line_id !== p.line_id);
 		this.selected.delete(p.line_id);
 		this.mark_dirty();
 		this.recalc().then(() => this.render());
@@ -939,6 +997,7 @@ class ArmoEstimationPage {
 		this.doc.products.push(p);
 		this.doc.materials.push(...def.materials);
 		this.doc.operations.push(...def.operations);
+		this.doc.services = (this.doc.services || []).concat(def.services || []);
 		this.mark_dirty();
 		this.recalc().then(() => {
 			ArmoNotify.show(__("Product added — review quantities and price"), "success");
@@ -952,6 +1011,7 @@ class ArmoEstimationPage {
 			product: p,
 			materials: this.doc.materials.filter((r) => r.line_id === p.line_id),
 			operations: this.doc.operations.filter((r) => r.line_id === p.line_id),
+			services: (this.doc.services || []).filter((r) => r.line_id === p.line_id),
 		}, p.product_family || p.proposed_item_name);
 	}
 
@@ -1145,6 +1205,9 @@ class ArmoEstimationPage {
 			if (l.operations.length) {
 				body.push(`<h6>${__("Operations")}</h6><ul>${l.operations.map((x) => `<li><b>${esc(x.operation)}</b>: ${x.old_minutes == null ? __("added") : x.new_minutes == null ? __("removed") : `${esc(x.old_minutes)} → ${esc(x.new_minutes)} ${__("min/batch")}`}</li>`).join("")}</ul>`);
 			}
+			if ((l.services || []).length) {
+				body.push(`<h6>${__("External services")}</h6><ul>${l.services.map((x) => `<li><b>${esc(x.item_code)}</b>: ${x.old_qty == null ? __("added") : x.new_qty == null ? __("removed") : `${esc(x.old_qty)} → ${esc(x.new_qty)}`}${x.old_rate != null && x.new_rate != null && x.old_rate !== x.new_rate ? ` · ${__("rate")} ${m(x.old_rate)} → ${m(x.new_rate)}` : ""}${x.old_supplier !== x.new_supplier && x.old_supplier && x.new_supplier ? ` · ${esc(x.old_supplier)} → ${esc(x.new_supplier)}` : ""}</li>`).join("")}</ul>`);
+			}
 			return `<div class="armo-cmp armo-cmp--${l.state}"><div class="armo-cmp__head"><b>${esc(l.title || "")}</b> <span class="armo-chip armo-chip--${l.state === "same" ? "muted" : l.state === "removed" ? "error" : "warn"}">${state}</span></div>${body.join("")}</div>`;
 		}).join("");
 		return `<div class="armo-cmp__totals">
@@ -1183,12 +1246,13 @@ class ArmoEstimationPage {
 		this.settings_ready.then(() => new ArmoProductEditor(this, idx).show());
 	}
 
-	commit_product(idx, product, materials, operations) {
+	commit_product(idx, product, materials, operations, services = []) {
 		const line_id = product.line_id;
 		if (idx == null) this.doc.products.push(product);
 		else this.doc.products[idx] = product;
 		this.doc.materials = this.doc.materials.filter((r) => r.line_id !== line_id).concat(materials);
 		this.doc.operations = this.doc.operations.filter((r) => r.line_id !== line_id).concat(operations);
+		this.doc.services = (this.doc.services || []).filter((r) => r.line_id !== line_id).concat(services);
 		this.mark_dirty();
 		return this.recalc();
 	}
@@ -1212,10 +1276,12 @@ class ArmoProductEditor {
 			};
 			this.materials = [];
 			this.operations = [];
+			this.services = [];
 		} else {
 			this.p = clone(d.products[idx]);
 			this.materials = clone(d.materials.filter((r) => r.line_id === this.p.line_id));
 			this.operations = clone(d.operations.filter((r) => r.line_id === this.p.line_id));
+			this.services = clone((d.services || []).filter((r) => r.line_id === this.p.line_id));
 		}
 		this.files = parse_json(this.p.attachments, []);
 		if (this.p.image && !this.files.some((f) => f.url === this.p.image)) this.files.unshift({ url: this.p.image, name: this.p.image.split("/").pop() });
@@ -1223,7 +1289,7 @@ class ArmoProductEditor {
 		this.changed = false;
 		this.all_items = store.get("material-all-items", false);
 		this.collapsed = new Set();
-		this.floaters = { mat: [], ops: [] };
+		this.floaters = { mat: [], ops: [], svc: [] };
 		this.code_preview = (d.item_code_preview || {})[this.p.line_id];
 	}
 
@@ -1286,6 +1352,7 @@ class ArmoProductEditor {
 			product: Object.assign(this.product_payload(), { attachments: JSON.stringify(this.files) }),
 			materials: this.materials.filter((m) => m.item_code),
 			operations: this.operations.filter((o) => o.operation),
+			services: this.services.filter((v) => v.item_code),
 		};
 	}
 
@@ -1302,6 +1369,7 @@ class ArmoProductEditor {
 	build($w) {
 		const ro = this.readonly;
 		const basic = `
+			<div class="armo-req-src"></div>
 			<div class="armo-grid armo-grid--3"><div data-f="item_group"></div><div data-f="product_family"></div><div data-f="quote_qty"></div></div>
 			<div data-f="description"></div>
 			<div class="armo-drawings">
@@ -1342,6 +1410,13 @@ class ArmoProductEditor {
 				<th class="armo-num">${__("Time")}</th><th>${__("Unit")}</th><th>${__("Basis")}</th><th class="armo-num">${__("Hourly Rate")}</th>
 				<th class="armo-num">${__("Cost (batch)")}</th><th>${__("Notes")}</th><th><span class="sr-only">${__("Remove")}</span></th></tr></thead><tbody></tbody></table></div>
 			${ro ? "" : `<button class="btn btn-xs btn-default armo-add-op">+ ${__("Add Operation")}</button>`}`;
+		const services = `
+			<div class="armo-muted">${__("Work done by another firm — e.g. metal handle fabrication, painting, plating. Rate comes from the supplier's last PO / buying price list, or type the supplier's quote (manual). Cost joins unit cost and the quote price; after the order, draft supplier POs can be raised from the Sales Order.")}</div>
+			<div class="armo-table-wrap"><table class="armo-table armo-table--grid armo-svc"><thead><tr>
+				<th style="min-width:180px">${__("Service")}</th><th style="min-width:170px">${__("Supplier")}</th><th class="armo-num">${__("Qty")}</th><th>${__("Basis")}</th>
+				<th>${__("UOM")}</th><th class="armo-num">${__("Supplier rate")}</th><th class="armo-num">${__("Lead (days)")}</th>
+				<th class="armo-num">${__("Amount (batch)")}</th><th>${__("Notes / quote ref")}</th><th><span class="sr-only">${__("Remove")}</span></th></tr></thead><tbody></tbody></table></div>
+			${ro ? "" : `<button class="btn btn-xs btn-default armo-add-svc">+ ${__("Add External Service")}</button> <button class="btn btn-xs btn-link armo-new-svc">${__("New service item…")}</button>`}`;
 		const pricing = `
 			<div class="armo-seg" role="radiogroup" aria-label="${__("Pricing Mode")}">
 				${["Target Margin", "Markup", "Selling Rate"].map((m) => `<button type="button" role="radio" data-mode="${m}">${__(m)}</button>`).join("")}
@@ -1354,13 +1429,14 @@ class ArmoProductEditor {
 		<div class="armo-editor">
 			<div class="armo-editor__main">
 				<nav class="armo-editor__nav" aria-label="${__("Sections")}">
-					${[["basic", 1, __("Product")], ["materials", 2, __("Raw Materials")], ["operations", 3, __("Operations")], ["pricing", 4, __("Pricing")]]
+					${[["basic", 1, __("Product")], ["materials", 2, __("Raw Materials")], ["operations", 3, __("Operations")], ["services", 4, __("External Services")], ["pricing", 5, __("Pricing")]]
 						.map(([k, n, t]) => `<a href="#" data-goto="${k}"><span data-navstate="${k}"></span>${n} ${t}</a>`).join("")}
 				</nav>
 				${this.section("basic", 1, __("Basic product details"), basic)}
 				${this.section("materials", 2, __("Raw materials"), materials)}
 				${this.section("operations", 3, __("Operations"), operations)}
-				${this.section("pricing", 4, __("Estimation & pricing"), pricing)}
+				${this.section("services", 4, __("External services (suppliers)"), services)}
+				${this.section("pricing", 5, __("Estimation & pricing"), pricing)}
 			</div>
 			<aside class="armo-editor__cost" aria-live="polite"></aside>
 		</div>`);
@@ -1377,10 +1453,14 @@ class ArmoProductEditor {
 			this.set_collapsed(key, !this.collapsed.has(key));
 		});
 		this.make_fields();
+		this.render_req_source();
 		this.render_files();
 		this.render_recent();
 		this.render_materials();
 		this.render_operations();
+		this.render_services();
+		$w.find(".armo-add-svc").on("click", () => this.add_service());
+		$w.find(".armo-new-svc").on("click", () => this.new_service_item());
 		$w.find(".armo-add-mat").on("click", () => this.add_material());
 		$w.find(".armo-add-op").on("click", () => this.add_operation());
 		$w.find(".armo-all-items").on("change", (e) => {
@@ -1685,7 +1765,7 @@ class ArmoProductEditor {
 			const rows = this[table];
 			if (last && i === rows.length - 1) {
 				e.preventDefault();
-				table === "materials" ? this.add_material() : this.add_operation();
+				({ materials: () => this.add_material(), operations: () => this.add_operation(), services: () => this.add_service() })[table]();
 			} else if (last) {
 				e.preventDefault();
 				$(tr).next("tr").find("input").first().trigger("focus");
@@ -1695,13 +1775,17 @@ class ArmoProductEditor {
 
 	remove_row(table, i) {
 		const [row] = this[table].splice(i, 1);
-		table === "materials" ? this.render_materials() : this.render_operations();
+		this.render_table(table);
 		this.touch();
 		ArmoNotify.show(__("Row removed"), "info", { label: __("Undo"), fn: () => {
 			this[table].splice(i, 0, row);
-			table === "materials" ? this.render_materials() : this.render_operations();
+			this.render_table(table);
 			this.touch();
 		} });
+	}
+
+	render_table(table) {
+		({ materials: () => this.render_materials(), operations: () => this.render_operations(), services: () => this.render_services() })[table]();
 	}
 
 	add_material() {
@@ -1720,6 +1804,152 @@ class ArmoProductEditor {
 			this.render_materials();
 			this.touch();
 		});
+	}
+
+	// --------------------------------------------------------------- source requirement (from sales)
+	render_req_source() {
+		const $b = this.$w && this.$w.find(".armo-req-src");
+		if (!$b || !$b.length) return;
+		const id = this.p.opportunity_requirement;
+		const req = id && ((this.page.ctx && this.page.ctx.requirements) || []).find((r) => r.requirement_id === id);
+		if (!id) return $b.html("");
+		const changed = req && this.p.requirement_hash && req.hash !== this.p.requirement_hash;
+		$b.html(`<div class="armo-alert ${changed ? "" : "armo-alert--info"}">
+			${req ? __("From sales requirement: <b>{0}</b>", [esc(req.title)]) : __("The sales requirement for this line was removed from the Opportunity")}
+			${req && req.sales_notes ? `<div class="armo-muted">${__("Sales notes")}: ${esc(req.sales_notes)}</div>` : ""}
+			${changed ? ` — <b>${__("changed by sales since import")}</b> ${this.readonly ? "" : `<button class="btn btn-xs btn-default armo-req-resync">${__("Review & re-sync")}</button>`}` : ""}
+		</div>`);
+		$b.find(".armo-req-resync").on("click", () => this.resync_requirement());
+	}
+
+	resync_requirement() {
+		frappe.xcall("armoplast.estimation.requirements.get_requirement_lines", { opportunity: this.page.doc.opportunity,
+			requirement_ids: JSON.stringify([this.p.opportunity_requirement]) }).then((rows) => {
+			if (!rows.length) return;
+			const fresh = rows[0].line;
+			const norm = (v) => (v == null ? "" : String(v));
+			const diff = Object.keys(ARMO_REQ_FIELDS).filter((k) => norm(fresh[k]) !== norm(this.p[k]) && !(k === "description" && html2text(fresh[k]) === html2text(this.p[k])));
+			const rowhtml = diff.map((k) => `<tr><td>${__(ARMO_REQ_FIELDS[k])}</td><td>${esc(k === "description" ? html2text(this.p[k]) : norm(this.p[k]) || "—")}</td><td>→</td><td><b>${esc(k === "description" ? html2text(fresh[k]) : norm(fresh[k]) || "—")}</b></td></tr>`).join("");
+			const apply = () => {
+				diff.forEach((k) => {
+					this.p[k] = fresh[k];
+					if (this.ctl[k]) this.ctl[k].set_value(fresh[k]);
+				});
+				if (diff.includes("attachments")) this.files = parse_json(fresh.attachments, []);
+				this.p.requirement_hash = fresh.requirement_hash;
+				const req = ((this.page.ctx && this.page.ctx.requirements) || []).find((r) => r.requirement_id === this.p.opportunity_requirement);
+				if (req) req.hash = fresh.requirement_hash;
+				this.render_files();
+				this.render_req_source();
+				this.touch();
+				ArmoNotify.show(__("Line updated from the sales requirement"), "success");
+			};
+			if (!diff.length) return apply();
+			frappe.confirm(`<p>${__("Apply these changes from the Opportunity?")}</p><table class="armo-table armo-table--compact"><tbody>${rowhtml}</tbody></table>`, apply);
+		});
+	}
+
+	// --------------------------------------------------------------- external services grid
+	svc_row_html(v, i) {
+		const ro = this.readonly;
+		const can_manual = this.settings.can_override_rates && !ro;
+		const uoms = v._uoms && v._uoms.length ? v._uoms : [v.uom || v.stock_uom || "Nos"];
+		const badge = RATE_BADGE(v.is_manual_rate ? "Manual" : v.rate_source);
+		return `<tr data-i="${i}">
+			<td><div class="armo-cell-ctl" data-c="item_code"></div><div class="armo-muted armo-cell-sub">${esc(v.item_name || "")}</div></td>
+			<td><div class="armo-cell-ctl" data-c="supplier"></div></td>
+			<td><input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="qty" value="${esc(v.qty ?? "")}" aria-label="${__("Qty")}" ${ro ? "disabled" : ""}></td>
+			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Unit", "Per Batch"].map((b) => `<option ${v.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
+			<td><select class="form-control input-xs" data-k="uom" aria-label="${__("UOM")}" ${ro ? "disabled" : ""}>${uoms.map((u) => `<option ${v.uom === u ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
+			<td class="armo-num armo-ratecell">
+				${v.is_manual_rate ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="rate" value="${esc(v.rate ?? "")}" aria-label="${__("Supplier rate")}" ${can_manual ? "" : "disabled"}>` : `<span class="armo-out" data-o="rate"></span>`}
+				<span class="armo-badge ${badge.cls ? `armo-badge--${badge.cls}` : ""}" data-o="badge" title="${esc(badge.title)}">${esc(badge.code)}</span>
+				${can_manual ? `<button class="armo-icon-btn armo-manual-btn ${v.is_manual_rate ? "is-on" : ""}" data-act="manual" title="${v.is_manual_rate ? __("Back to automatic rate") : __("Enter the supplier's quoted rate")}" aria-label="${__("Toggle manual rate")}">✎</button>` : ""}
+			</td>
+			<td><input class="form-control input-xs armo-num armo-narrow" type="number" step="1" min="0" data-k="lead_time_days" value="${esc(v.lead_time_days ?? "")}" aria-label="${__("Lead time (days)")}" ${ro ? "disabled" : ""}></td>
+			<td class="armo-num"><span class="armo-out" data-o="amount"></span></td>
+			<td><input class="form-control input-xs" data-k="quote_ref" value="${esc(v.quote_ref || "")}" placeholder="${__("Quote ref / notes")}" aria-label="${__("Notes")}" ${ro ? "disabled" : ""}></td>
+			<td>${ro ? "" : `<button class="armo-icon-btn" data-act="rm" aria-label="${__("Remove service")}">✕</button>`}</td>
+		</tr>`;
+	}
+
+	render_services(focus_last) {
+		this.floaters.svc = [];
+		const $tb = this.$w.find(".armo-svc tbody");
+		$tb.html(this.services.length ? this.services.map((v, i) => this.svc_row_html(v, i)).join("")
+			: `<tr><td colspan="10" class="armo-muted">${__("No external services — add one if a supplier makes a part or does a process (e.g. handle, painting).")}</td></tr>`);
+		$tb.find("tr[data-i]").each((_, tr) => {
+			const i = +tr.dataset.i;
+			const v = this.services[i];
+			const mk = (key, options, get_query, onchange) => {
+				const c = frappe.ui.form.make_control({
+					parent: $(tr).find(`[data-c="${key}"]`), render_input: true,
+					df: { fieldtype: "Link", options, fieldname: key, read_only: this.readonly ? 1 : 0, get_query, change: () => onchange(c.get_value()) },
+				});
+				c.set_value(v[key] || "");
+				armo_float_dropdown(c, this.floaters.svc);
+				return c;
+			};
+			mk("item_code", "Item", () => ({ filters: { is_stock_item: 0, is_purchase_item: 1, disabled: 0 } }), (val) => {
+				if (!val || val === v.item_code) return;
+				v.item_code = val;
+				this.fetch_service(v, null);
+			});
+			mk("supplier", "Supplier", () => ({}), (val) => {
+				if (val === v.supplier) return;
+				v.supplier = val;
+				if (v.item_code) this.fetch_service(v, v.uom);
+				else this.touch();
+			});
+			$(tr).on("change input", "[data-k]", (e) => {
+				const k = e.currentTarget.dataset.k;
+				let val = e.currentTarget.value;
+				if (["qty", "rate", "lead_time_days"].includes(k)) val = val === "" ? null : num(val);
+				if (v[k] === val) return;
+				v[k] = val;
+				if (k === "uom" && e.type === "change") return this.fetch_service(v, val);
+				this.touch();
+			});
+			$(tr).on("click", "[data-act]", (e) => {
+				const act = e.currentTarget.dataset.act;
+				if (act === "rm") this.remove_row("services", i);
+				if (act === "manual") {
+					v.is_manual_rate = v.is_manual_rate ? 0 : 1;
+					if (!v.is_manual_rate) v.rate_source = null;
+					this.render_services();
+					this.touch();
+				}
+			});
+			this.bind_grid_keys(tr, "services", i);
+		});
+		this.refresh_outputs();
+		if (focus_last) setTimeout(() => $tb.find("tr[data-i]:last input").first().trigger("focus"), 60);
+	}
+
+	add_service() {
+		this.services.push({ line_id: this.p.line_id, qty: 1, qty_basis: "Per Unit" });
+		this.render_services(true);
+	}
+
+	fetch_service(v, uom) {
+		armo_call("get_service_defaults", { item_code: v.item_code, company: this.page.doc.company, supplier: v.supplier, uom }).then((r) => {
+			Object.assign(v, { item_name: r.item_name, stock_uom: r.stock_uom, uom: r.uom, conversion_factor: r.conversion_factor });
+			if (!v.supplier && r.supplier) v.supplier = r.supplier;
+			if (!v.description) v.description = r.description;
+			if (!v.is_manual_rate) Object.assign(v, { rate: r.rate, rate_source: r.rate_source, rate_as_of: r.rate_as_of });
+			if (r.is_stock_item) ArmoNotify.show(__("{0} is a stock item – use a non-stock service item", [v.item_code]), "error");
+			if (r.uom_error) ArmoNotify.show(r.uom_error, "error");
+			this.render_services();
+			this.touch();
+		});
+	}
+
+	new_service_item() {
+		frappe.prompt([{ fieldname: "item_name", fieldtype: "Data", label: __("Service name"), reqd: 1, description: __("e.g. Powder coating, Metal handle fabrication") }],
+			(vals) => armo_call("create_service_item", { item_name: vals.item_name }).then((code) => {
+				this.services.push({ line_id: this.p.line_id, item_code: code, qty: 1, qty_basis: "Per Unit" });
+				this.fetch_service(this.services[this.services.length - 1], null);
+			}), __("New external service item"), __("Create"));
 	}
 
 	// --------------------------------------------------------------- operations grid
@@ -1833,17 +2063,18 @@ class ArmoProductEditor {
 		// only filled rows go to the server; results are mapped back onto the same row objects
 		const sent_m = this.materials.filter((m) => m.item_code);
 		const sent_o = this.operations.filter((o) => o.operation);
+		const sent_s = this.services.filter((v) => v.item_code);
 		const payload = {
 			name: page.doc.name, opportunity: page.doc.opportunity,
-			products: [Object.assign(this.product_payload(), { attachments: JSON.stringify(this.files) })], materials: sent_m, operations: sent_o,
+			products: [Object.assign(this.product_payload(), { attachments: JSON.stringify(this.files) })], materials: sent_m, operations: sent_o, services: sent_s,
 		};
 		this.$w.find(".armo-editor__cost").addClass("is-loading");
 		return armo_call("calculate_estimate", { payload: JSON.stringify(payload) }).then((doc) => {
 			if (seq !== this._seq) return;
 			const sp = doc.products[0];
-			["proposed_item_name", "material_cost", "wastage_cost", "operation_cost", "overhead_cost", "batch_cost", "unit_cost",
+			["proposed_item_name", "material_cost", "wastage_cost", "operation_cost", "service_cost", "overhead_cost", "batch_cost", "unit_cost",
 				"unit_cost_sales_uom", "unit_gp", "gp_percent", "markup_percent_actual", "line_cost", "line_amount", "line_gp",
-				"has_missing_cost", "line_status", "scope_fingerprint", "uom_conversion_factor", "image"].forEach((k) => (this.p[k] = sp[k]));
+				"has_missing_cost", "line_status", "scope_fingerprint", "uom_conversion_factor", "image", "target_price"].forEach((k) => (this.p[k] = sp[k]));
 			// inactive pricing inputs mirror the live result, so switching mode keeps the price stable
 			const mirror = { selling_rate: sp.selling_rate, target_margin: sp.gp_percent, markup: sp.markup_percent_actual };
 			const active = { "Target Margin": "target_margin", Markup: "markup", "Selling Rate": "selling_rate" }[this.p.pricing_mode];
@@ -1859,6 +2090,13 @@ class ArmoProductEditor {
 				["item_name", "stock_uom", "conversion_factor", "batch_qty", "batch_qty_with_waste", "amount", "waste_amount", "rate_source", "rate_as_of"].forEach((k) => (m[k] = r[k]));
 				if (!m.is_manual_rate) m.rate = r.rate;
 				if (!m.uom) m.uom = r.uom;
+			});
+			(doc.services || []).filter((r) => r.line_id === this.p.line_id).forEach((r, i) => {
+				const v = sent_s[i];
+				if (!v) return;
+				["item_name", "stock_uom", "conversion_factor", "batch_qty", "amount", "rate_source", "rate_as_of", "supplier"].forEach((k) => (v[k] = r[k]));
+				if (!v.is_manual_rate) v.rate = r.rate;
+				if (!v.uom) v.uom = r.uom;
 			});
 			const so = doc.operations.filter((r) => r.line_id === this.p.line_id);
 			so.forEach((r, i) => {
@@ -1908,11 +2146,13 @@ class ArmoProductEditor {
 		const p = this.p;
 		const missing = this.materials.some((m) => m.item_code && (m.rate_source === "Missing" || (!m.is_manual_rate && !(m.rate > 0))));
 		const basic = !!(p.item_group && html2text(p.description).trim() && num(p.quote_qty) > 0);
-		const mats = this.materials.some((m) => m.item_code) && !missing;
+		const missing_svc = this.services.some((v) => v.item_code && (v.rate_source === "Missing" || (!v.is_manual_rate && !(v.rate > 0)) || !v.supplier));
+		const mats = (this.materials.some((m) => m.item_code) || this.services.some((v) => v.item_code)) && !missing && !missing_svc;
 		const ops_need = !!this.settings.require_operations;
 		const ops = this.operations.some((o) => o.operation) ? this.operations.filter((o) => o.operation).every((o) => o.hour_rate > 0) : !ops_need;
 		const price = num(p.selling_rate) > 0 && !this.messages.some((m) => m.level === "error" && ["selling_rate", "target_margin", "markup"].includes(m.field));
-		return { basic, materials: mats, operations: ops, pricing: price, _optional_ops: !ops_need && !this.operations.some((o) => o.operation) };
+		const svc = this.services.some((v) => v.item_code) ? !missing_svc : false;
+		return { basic, materials: mats, operations: ops, services: svc, pricing: price, _optional_svc: !this.services.some((v) => v.item_code), _optional_ops: !ops_need && !this.operations.some((o) => o.operation) };
 	}
 
 	refresh_outputs() {
@@ -1930,6 +2170,17 @@ class ArmoProductEditor {
 			$(tr).find(".armo-cell-sub").text(m.item_name || "").attr("title", m.description || "");
 			$(tr).toggleClass("armo-row--error", !!missing);
 		});
+		this.$w.find(".armo-svc tbody tr[data-i]").each((_, tr) => {
+			const v = this.services[+tr.dataset.i];
+			if (!v) return;
+			const missing = v.item_code && (v.rate_source === "Missing" || (!v.is_manual_rate && !(v.rate > 0)));
+			$(tr).find('[data-o="rate"]').html(v.item_code ? (missing ? `<span class="armo-chip armo-chip--error">! ${__("No quote")}</span>` : money(v.rate)) : "—");
+			const b = RATE_BADGE(v.is_manual_rate ? "Manual" : v.rate_source);
+			$(tr).find('[data-o="badge"]').attr("class", `armo-badge ${b.cls ? `armo-badge--${b.cls}` : ""}`).attr("title", `${b.title}${v.rate_as_of ? " · " + __("as of {0}", [frappe.datetime.str_to_user(v.rate_as_of)]) : ""}`).text(v.item_code ? b.code : "");
+			$(tr).find('[data-o="amount"]').html(money(v.amount));
+			$(tr).find(".armo-cell-sub").text(v.item_name || "");
+			$(tr).toggleClass("armo-row--error", !!(missing || (v.item_code && !v.supplier)));
+		});
 		this.$w.find(".armo-ops tbody tr[data-i]").each((_, tr) => {
 			const op = this.operations[+tr.dataset.i];
 			if (!op) return;
@@ -1942,13 +2193,15 @@ class ArmoProductEditor {
 		const st = this.section_states();
 		Object.entries(st).forEach(([k, ok]) => {
 			if (k.startsWith("_")) return;
-			const label = k === "operations" && st._optional_ops ? __("optional") : ok ? "✓" : "";
+			const label = (k === "operations" && st._optional_ops) || (k === "services" && st._optional_svc) ? __("optional") : ok ? "✓" : "";
 			this.$w.find(`[data-state="${k}"]`).text(label).toggleClass("is-done", !!ok);
 			this.$w.find(`[data-navstate="${k}"]`).text(ok ? "✓ " : "").toggleClass("is-done", !!ok);
 		});
 		const nmat = this.materials.filter((m) => m.item_code).length;
 		const nop = this.operations.filter((o) => o.operation).length;
 		this.$w.find('[data-sec="materials"] .armo-esec__title').text(`${__("Raw materials")}${nmat ? ` (${nmat})` : ""}`);
+		const nsvc = this.services.filter((v) => v.item_code).length;
+		this.$w.find('[data-sec="services"] .armo-esec__title').text(`${__("External services (suppliers)")}${nsvc ? ` (${nsvc})` : ""}`);
 		this.$w.find('[data-sec="operations"] .armo-esec__title').text(`${__("Operations")}${nop ? ` (${nop})` : ""}`);
 		const p = this.p;
 		const s = this.settings;
@@ -1960,6 +2213,7 @@ class ArmoProductEditor {
 				<div><dt>${__("Raw materials")} <span class="armo-share">${share(p.material_cost)}</span></dt><dd>${money(p.material_cost)}</dd></div>
 				${s.enable_wastage ? `<div><dt>${__("Wastage allowance")} <span class="armo-share">${share(p.wastage_cost)}</span></dt><dd>${money(p.wastage_cost)}</dd></div>` : ""}
 				<div><dt>${__("Operations")} <span class="armo-share">${share(p.operation_cost)}</span></dt><dd>${money(p.operation_cost)}</dd></div>
+				${num(p.service_cost) ? `<div><dt>${__("External services")} <span class="armo-share">${share(p.service_cost)}</span></dt><dd>${money(p.service_cost)}</dd></div>` : ""}
 				${p.additional_cost ? `<div><dt>${__("Additional")} <span class="armo-share">${share(p.additional_cost)}</span></dt><dd>${money(p.additional_cost)}</dd></div>` : ""}
 				${s.enable_overhead ? `<div><dt>${__("Overhead {0} of base", [pct(s.overhead_percent)])} <span class="armo-share">${share(p.overhead_cost)}</span></dt><dd>${money(p.overhead_cost)}</dd></div>` : ""}
 				<div class="armo-cost__total"><dt>${__("Batch cost")} <span class="armo-muted">(${esc(p.bom_qty || 1)} ${esc(p.stock_uom || "")})</span></dt><dd>${money(p.batch_cost)}</dd></div>
@@ -1976,6 +2230,8 @@ class ArmoProductEditor {
 				<div><dt>${__("Est. line cost")}</dt><dd>${money(p.line_cost)}</dd></div>
 				<div><dt>${__("Est. line GP")}</dt><dd>${money(p.line_gp)}</dd></div>
 			</dl>
+			${num(p.target_price) > 0 && num(p.unit_cost_sales_uom) > 0 ? `<div class="armo-cost__target ${num(p.unit_cost_sales_uom) > num(p.target_price) ? "armo-down" : ""}">${__("Customer target {0} → est. margin at target {1}", [money(p.target_price), pct(((num(p.target_price) - num(p.unit_cost_sales_uom)) / num(p.target_price)) * 100)])}</div>` : ""}
+			${num(p.target_price) > 0 && !(num(p.unit_cost_sales_uom) > 0) ? `<div class="armo-cost__target armo-muted">${__("Customer target {0} / unit", [money(p.target_price)])}</div>` : ""}
 			<div class="armo-cost__mode">${__("Pricing mode")}: <b>${esc(__(p.pricing_mode || ""))}</b></div>
 			${msgs.length ? `<ul class="armo-cost__msgs">${msgs.map((m) => `<li class="armo-msg armo-msg--${m.level}">${m.level === "error" ? "!" : "⚠"} ${esc(m.message)}</li>`).join("")}</ul>` : ""}
 			<div class="armo-hints"></div>
@@ -1992,7 +2248,8 @@ class ArmoProductEditor {
 		p.attachments = JSON.stringify(this.files);
 		const materials = this.materials.filter((m) => m.item_code).map((m) => Object.assign({}, m, { line_id: p.line_id }));
 		const operations = this.operations.filter((o) => o.operation).map((o) => Object.assign({}, o, { line_id: p.line_id }));
-		this.page.commit_product(this.idx, p, materials, operations).then(() => {
+		const services = this.services.filter((v) => v.item_code).map((v) => Object.assign({}, v, { line_id: p.line_id }));
+		this.page.commit_product(this.idx, p, materials, operations, services).then(() => {
 			const status = (this.page.doc.products.find((x) => x.line_id === p.line_id) || {}).line_status;
 			ArmoNotify.show(__("Product saved to the estimation ({0}). Nothing is created in ERPNext until Generate.", [__(status || "")]), status === "Ready" ? "success" : "warn");
 		});

@@ -39,13 +39,21 @@
   "reuse_identical_scopes",
   "scope_change_policy",
   "require_operations",
+  "auto_import_requirements",
   "quote_section",
   "quotation_validity_days",
   "default_selling_price_list",
   "default_terms",
   "cb_quote",
   "include_specs_in_quote",
-  "include_internal_notes_in_quote"
+  "include_internal_notes_in_quote",
+  "services_section",
+  "service_item_group",
+  "service_rate_source",
+  "service_rate_stale_days",
+  "services_cb",
+  "overhead_on_services",
+  "auto_create_supplier_po"
  ],
  "fields": [
   {
@@ -252,6 +260,12 @@
    "label": "Require at Least One Operation"
   },
   {
+   "default": "1",
+   "fieldname": "auto_import_requirements",
+   "fieldtype": "Check",
+   "label": "Auto-add Opportunity Product Requirements to New Estimations"
+  },
+  {
    "fieldname": "quote_section",
    "fieldtype": "Section Break",
    "label": "Quotation Defaults"
@@ -289,6 +303,45 @@
    "fieldname": "include_internal_notes_in_quote",
    "fieldtype": "Check",
    "label": "Include Internal Notes in Quote Description"
+  },
+  {
+   "fieldname": "services_section",
+   "fieldtype": "Section Break",
+   "label": "External Services (Suppliers)"
+  },
+  {
+   "fieldname": "service_item_group",
+   "fieldtype": "Link",
+   "label": "Item Group for New Service Items",
+   "options": "Item Group"
+  },
+  {
+   "default": "Supplier Last PO",
+   "fieldname": "service_rate_source",
+   "fieldtype": "Select",
+   "label": "Service Rate Source",
+   "options": "Supplier Last PO\nBuying Price List\nManual Only"
+  },
+  {
+   "fieldname": "service_rate_stale_days",
+   "fieldtype": "Int",
+   "label": "Warn if Service Rate Older Than (days)"
+  },
+  {
+   "fieldname": "services_cb",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "overhead_on_services",
+   "fieldtype": "Check",
+   "label": "Apply Overhead % to External Services"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_create_supplier_po",
+   "fieldtype": "Check",
+   "label": "Auto-create Draft Supplier POs on Sales Order Submit"
   }
  ],
  "issingle": 1,

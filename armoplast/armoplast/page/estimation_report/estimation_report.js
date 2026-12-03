@@ -92,6 +92,7 @@ class ArmoPipelineReport {
 
 	// ------------------------------------------------------------------ layout
 	make_layout() {
+		const open = !!r_store.get("filters-open", false);
 		this.$root.html(`
 			<section class="armr-card armr-filters" aria-label="${__("Filters")}">
 				<div class="armr-period">
@@ -101,35 +102,42 @@ class ArmoPipelineReport {
 				<div class="armr-custom" hidden>
 					<div data-f="from_date"></div><div data-f="to_date"></div>
 				</div>
-				<details class="armr-filterbox" ${window.innerWidth <= 768 ? "" : "open"}>
-				<summary><span>${__("Filters")}</span> <span class="armr-active-n"></span></summary>
-				<div class="armr-grid">
-					<div data-f="date_basis"></div><div data-f="company"></div><div data-f="opportunity"></div><div data-f="customer"></div>
-					<div data-f="party_type"></div><div data-f="sales_owner"></div><div data-f="estimator"></div><div data-f="search"></div>
-					<div data-f="estimation_status"></div><div data-f="quotation_status"></div>
+				<div class="armr-quick">
+					<div class="armr-quick__f armr-quick__search" data-f="search"></div>
+					<div class="armr-quick__f" data-f="company"></div>
+					<div class="armr-quick__f" data-f="sales_owner"></div>
+					<div class="armr-quick__f" data-f="estimator"></div>
+					<button type="button" class="btn btn-default btn-sm armr-ftoggle" aria-expanded="${open}" aria-controls="armr-panel">
+						${frappe.utils.icon("es-line-filter", "sm")}<span>${__("More filters")}</span><span class="armr-badge" hidden></span>
+					</button>
 				</div>
-				<div class="armr-stagefilter" role="group" aria-label="${__("Status")}"></div>
-				<details class="armr-more"><summary>${__("More filters")}</summary>
+				<div class="armr-panel" id="armr-panel" ${open ? "" : "hidden"}>
+					<div class="armr-grid">
+						<div data-f="date_basis"></div><div data-f="opportunity"></div><div data-f="customer"></div>
+						<div data-f="party_type"></div><div data-f="estimation_status"></div><div data-f="quotation_status"></div>
+					</div>
 					<div class="armr-grid armr-grid--num">
 						<div data-f="margin_min"></div><div data-f="margin_max"></div><div data-f="price_min"></div>
 						<div data-f="price_max"></div><div data-f="days_min"></div><div data-f="days_max"></div>
 					</div>
-				</details>
-				<div class="armr-checks"><div data-f="latest_only"></div><div data-f="include_awaiting"></div>
-					<div class="armr-active"></div></div>
-				</details>
+					<div class="armr-stagefilter" role="group" aria-label="${__("Status")}"></div>
+					<div class="armr-checks"><div data-f="latest_only"></div><div data-f="include_awaiting"></div></div>
+				</div>
+				<div class="armr-active" hidden></div>
 			</section>
 			<div class="armr-alerts"></div>
-			<section class="armr-cards" aria-label="${__("Summary")}"></section>
+			<section class="armr-kpis" aria-label="${__("Summary")}"></section>
+			<section class="armr-card armr-funnel" aria-label="${__("Pipeline by stage")}"></section>
 			<section class="armr-card armr-tablecard" aria-label="${__("Results")}">
 				<div class="armr-tbar">
 					<div class="armr-count" aria-live="polite"></div>
 					<div class="armr-tbar__right">
 						<label class="armr-size">${__("Rows")} <select class="form-control input-xs">${[25, 50, 100, 250].map((n) => `<option value="${n}" ${n === this.page_size ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-						<button class="btn btn-xs btn-default armr-cols">${__("Columns")}</button>
+						<button class="btn btn-xs btn-default armr-cols">${frappe.utils.icon("es-line-columns", "xs")} ${__("Columns")}</button>
 					</div>
 				</div>
 				<div class="armr-tablewrap"><table class="armr-table" role="grid"></table></div>
+				<div class="armr-mlist"></div>
 				<div class="armr-pager"></div>
 			</section>
 		`);
@@ -141,6 +149,12 @@ class ArmoPipelineReport {
 			this.render_table();
 		});
 		this.$root.find(".armr-cols").on("click", () => this.choose_columns());
+		this.$root.find(".armr-ftoggle").on("click", (e) => {
+			const now = e.currentTarget.getAttribute("aria-expanded") !== "true";
+			e.currentTarget.setAttribute("aria-expanded", now);
+			this.$root.find(".armr-panel").prop("hidden", !now);
+			r_store.set("filters-open", now);
+		});
 		this.render_skeleton();
 	}
 
@@ -188,6 +202,13 @@ class ArmoPipelineReport {
 			["days_min", __("Days to quote from")], ["days_max", __("Days to quote to")]].forEach(([k, l]) => mk(k, { fieldtype: "Float", label: l }));
 		mk("latest_only", { fieldtype: "Check", label: __("Latest revision only") });
 		mk("include_awaiting", { fieldtype: "Check", label: __("Include opportunities awaiting an estimate") });
+		// the quick bar shows no labels, so the placeholder names the field and screen readers get an aria-label
+		const ph = { search: __("Search opportunity, quotation, customer…"), sales_owner: __("Sales owner"), estimator: __("Estimator") };
+		["search", "company", "sales_owner", "estimator"].forEach((k) => {
+			const c = this.ctl[k];
+			c.$input.attr("aria-label", c.df.label);
+			if (ph[k]) c.$input.attr("placeholder", ph[k]);
+		});
 		this.sync_controls();
 	}
 
@@ -213,7 +234,6 @@ class ArmoPipelineReport {
 		}, 700));
 		this.$root.find(".armr-chip").each((_, b) => b.setAttribute("aria-pressed", b.dataset.preset === this.f.date_preset));
 		this.$root.find(".armr-custom").prop("hidden", this.f.date_preset !== "custom");
-		if (["margin_min", "margin_max", "price_min", "price_max", "days_min", "days_max"].some((k) => this.f[k] !== "" && this.f[k] != null)) this.$root.find(".armr-more").attr("open", true);
 		this.render_stage_filter();
 	}
 
@@ -247,7 +267,7 @@ class ArmoPipelineReport {
 		const seq = (this._seq = (this._seq || 0) + 1);
 		r_store.set("filters", this.f);
 		this.render_skeleton();
-		this.$root.find(".armr-cards").addClass("is-loading");
+		this.$root.find(".armr-kpis, .armr-funnel").addClass("is-loading");
 		return r_call("get_report", { filters: JSON.stringify(this.query()) }).then((d) => {
 			if (seq !== this._seq) return;
 			this.data = d;
@@ -265,7 +285,8 @@ class ArmoPipelineReport {
 		const d = this.data;
 		this.render_range();
 		this.render_alerts();
-		this.render_cards();
+		this.render_kpis();
+		this.render_funnel();
 		this.render_stage_filter();
 		this.render_active();
 		this.sort_rows();
@@ -286,31 +307,70 @@ class ArmoPipelineReport {
 		this.$root.find(".armr-alerts").html(out.map((m) => `<div class="armr-alert">${r_esc(m)}</div>`).join(""));
 	}
 
-	render_cards() {
-		const d = this.data;
+	card(key) {
+		return (this.data.cards || []).find((c) => c.key === key) || {};
+	}
+
+	render_kpis() {
+		const d = this.data, all = this.card("all"), gp = this.card("margin"), cost = this.card("cost"), speed = this.card("speed");
+		const price = flt(gp.amount) + flt(cost.amount);
+		const pct = price ? (flt(gp.amount) / price) * 100 : null;
+		const won = d.rows.filter((r) => r.stage === "Won").length;
+		const decided = d.rows.filter((r) => ["Won", "Lost", "Expired"].includes(r.stage)).length;
+		const win = decided ? (won / decided) * 100 : null;
+		const warn = flt(this.meta.margin_warning);
+		const tiles = [
+			{ key: "pipeline", label: __("Pipeline value"), big: this.money(all.amount || 0),
+				sub: __("{0} opportunities · {1} rows", [all.count || 0, d.rows.length]) },
+			{ key: "gp", label: __("Expected gross profit"), big: this.money(gp.amount || 0), neg: flt(gp.amount) < 0,
+				sub: pct == null ? __("no priced estimates") : __("{0}% margin on {1}", [r_num(pct, 1), this.money(price)]),
+				sub2: cost.amount ? `<span title="${r_esc(cost.sub || "")}">${__("Estimated cost {0}", [this.money(cost.amount)])}</span>` : "",
+				meter: pct, tone: pct == null ? "" : pct < 0 ? "red" : pct < warn ? "amber" : "green" },
+			{ key: "win", label: __("Win rate"), big: win == null ? "—" : `${r_num(win, 1)}<small>%</small>`,
+				sub: decided ? __("{0} won of {1} decided", [won, decided]) : __("no decided quotations yet"), meter: win, tone: "green" },
+			{ key: "speed", label: __("Avg days to quote"), big: speed.amount == null ? "—" : `${r_num(speed.amount, 1)} <small>${__("days")}</small>`,
+				sub: r_esc(speed.sub || "") },
+		];
+		this.$root.find(".armr-kpis").removeClass("is-loading").html(tiles.map((t) => `
+			<div class="armr-kpi ${t.neg ? "is-neg" : ""}" data-kpi="${t.key}">
+				<span class="armr-kpi__label">${t.label}</span>
+				<span class="armr-kpi__big">${t.big}</span>
+				${t.meter != null ? `<span class="armr-meter armr-meter--${t.tone}" role="presentation"><i style="width:${Math.max(0, Math.min(100, t.meter))}%"></i></span>` : ""}
+				<span class="armr-kpi__sub">${t.sub}</span>
+				${t.sub2 ? `<span class="armr-kpi__sub">${t.sub2}</span>` : ""}
+			</div>`).join(""));
+	}
+
+	render_funnel() {
+		const flow = ["awaiting", "estimating", "qdraft", "quoted"], outcome = ["won", "notwon"];
 		const active = (this.f.stage || []).slice().sort().join("|");
-		this.$root.find(".armr-cards").removeClass("is-loading").html(d.cards.map((c) => {
-			const clickable = c.key === "all" || !!c.stages;
-			const on = c.key === "all" ? !active : c.stages && c.stages.slice().sort().join("|") === active;
-			let big, small = "";
-			if (c.kind === "days") big = c.amount == null ? "—" : `${r_num(c.amount, 1)} <small>${__("days")}</small>`;
-			else if (["margin", "cost"].includes(c.key)) big = this.money(c.amount || 0);
-			else {
-				big = `${c.count}`;
-				small = c.amount != null ? this.money(c.amount) : "";
-			}
-			const neg = c.key === "margin" && flt(c.amount) < 0;
-			return `<${clickable ? "button type=\"button\"" : "div"} class="armr-kpi armr-kpi--${c.tone} ${on ? "is-on" : ""} ${neg ? "is-neg" : ""}" ${clickable ? `data-card="${c.key}" aria-pressed="${!!on}"` : ""}>
-				<span class="armr-kpi__label">${r_esc(c.label)}</span>
-				<span class="armr-kpi__big">${big}</span>
-				${small ? `<span class="armr-kpi__amt">${small}</span>` : ""}
-				<span class="armr-kpi__sub">${r_esc(c.sub || "")}</span>
-			</${clickable ? "button" : "div"}>`;
-		}).join(""));
-		this.$root.find("[data-card]").on("click", (e) => {
-			const c = d.cards.find((x) => x.key === e.currentTarget.dataset.card);
-			const same = c.key === "all" ? !(this.f.stage || []).length : (this.f.stage || []).slice().sort().join("|") === (c.stages || []).slice().sort().join("|");
-			this.f.stage = same || c.key === "all" ? [] : c.stages.slice();
+		const max = Math.max(1, ...flow.concat(outcome).map((k) => this.card(k).count || 0));
+		const seg = (k) => {
+			const c = this.card(k);
+			if (!c.key) return "";
+			const on = !!active && (c.stages || []).slice().sort().join("|") === active;
+			return `<button type="button" class="armr-seg armr-seg--${c.tone} ${on ? "is-on" : ""} ${active && !on ? "is-dim" : ""}" data-card="${c.key}" aria-pressed="${on}">
+				<span class="armr-seg__label">${r_esc(c.label)}</span>
+				<span class="armr-seg__count">${c.count || 0}</span>
+				<span class="armr-seg__amt">${c.amount != null ? this.money(c.amount) : "&nbsp;"}</span>
+				<span class="armr-seg__bar" role="presentation"><i style="width:${((c.count || 0) / max) * 100}%"></i></span>
+				<span class="armr-seg__sub">${r_esc(c.sub || "")}</span>
+			</button>`;
+		};
+		this.$root.find(".armr-funnel").removeClass("is-loading").html(`
+			<div class="armr-funnel__head">
+				<span class="armr-funnel__title">${__("Pipeline by stage")}</span>
+				<span class="armr-muted">${active ? `${__("Filtered to one stage")} · <button type="button" class="btn btn-xs btn-link armr-allstages" data-card="all">${__("Show all stages")}</button>` : __("Click a stage to filter the table")}</span>
+			</div>
+			<div class="armr-flow">
+				<span class="armr-flow__group armr-flow__group--a">${__("In progress")}</span>
+				<span class="armr-flow__group armr-flow__group--b">${__("Outcome")}</span>
+				${flow.map(seg).join("")}${outcome.map(seg).join("")}
+			</div>`);
+		this.$root.find(".armr-funnel [data-card]").on("click", (e) => {
+			const key = e.currentTarget.dataset.card, c = this.card(key);
+			const same = key === "all" ? !(this.f.stage || []).length : (this.f.stage || []).slice().sort().join("|") === (c.stages || []).slice().sort().join("|");
+			this.f.stage = same || key === "all" ? [] : c.stages.slice();
 			this.page_no = 1;
 			this.refresh();
 		});
@@ -334,21 +394,46 @@ class ArmoPipelineReport {
 		});
 	}
 
-	render_active() {
-		const def = this.defaults();
-		// custom dates only matter while the Custom period is selected
-		const keys = Object.keys(def).filter((k) => !["date_preset"].includes(k) && (this.f.date_preset === "custom" || !["from_date", "to_date"].includes(k)));
-		let n = 0;
-		keys.forEach((k) => {
-			const v = this.f[k], dv = def[k];
-			if (k === "company") return (n += v && v !== (this.meta && this.meta.company) ? 1 : 0);
-			if (Array.isArray(v)) return (n += v.length ? 1 : 0);
-			if ((v ?? "") !== (dv ?? "")) n += 1;
+	active_filters() {
+		const def = this.defaults(), out = [];
+		const label = (k) => (this.ctl && this.ctl[k] ? this.ctl[k].df.label : k);
+		Object.keys(def).forEach((k) => {
+			if (["date_preset", "from_date", "to_date"].includes(k)) return; // the period chips already show these
+			const v = this.f[k];
+			if (k === "company") {
+				if ((v || "") !== ((this.meta && this.meta.company) || "")) out.push({ k, text: `${label(k)}: ${v || __("All")}` });
+				return;
+			}
+			if (k === "stage") {
+				if ((v || []).length) out.push({ k, text: `${__("Status")}: ${v.map((s) => __(s)).join(", ")}` });
+				return;
+			}
+			if ((v ?? "") === (def[k] ?? "") || (Array.isArray(v) && !v.length)) return;
+			let shown = v;
+			if (this.ctl && this.ctl[k] && this.ctl[k].df.fieldtype === "Check") shown = flt(v) ? __("Yes") : __("No");
+			if (k === "date_basis") shown = ((this.meta.date_bases || []).find((b) => b.value === v) || {}).label || v;
+			out.push({ k, text: `${label(k)}: ${shown}` });
 		});
-		if (this.f.date_preset !== def.date_preset) n += 1;
-		this.$root.find(".armr-active-n").text(n ? `· ${__("{0} changed", [n])}` : "");
-		this.$root.find(".armr-active").html(n ? `<span class="armr-chipnote">${__("{0} filter(s) changed from default", [n])}</span> <button class="btn btn-xs btn-link armr-reset">${__("Reset")}</button>` : "");
-		this.$root.find(".armr-reset").on("click", () => this.reset());
+		return out;
+	}
+
+	render_active() {
+		const list = this.active_filters();
+		const panel_keys = ["date_basis", "opportunity", "customer", "party_type", "estimation_status", "quotation_status", "margin_min", "margin_max",
+			"price_min", "price_max", "days_min", "days_max", "latest_only", "include_awaiting", "stage"];
+		const in_panel = list.filter((a) => panel_keys.includes(a.k)).length;
+		this.$root.find(".armr-badge").text(in_panel).prop("hidden", !in_panel);
+		const $a = this.$root.find(".armr-active").prop("hidden", !list.length);
+		$a.html(list.length ? list.map((a) => `<span class="armr-fchip">${r_esc(a.text)}<button type="button" data-clear="${a.k}" aria-label="${__("Remove filter {0}", [r_esc(a.text)])}">×</button></span>`).join("")
+			+ `<button type="button" class="btn btn-xs btn-link armr-reset">${__("Clear all")}</button>` : "");
+		$a.find("[data-clear]").on("click", (e) => {
+			const k = e.currentTarget.dataset.clear;
+			this.f[k] = k === "company" ? (this.meta && this.meta.company) || "" : this.defaults()[k];
+			this.page_no = 1;
+			this.sync_controls();
+			this.refresh();
+		});
+		$a.find(".armr-reset").on("click", () => this.reset());
 	}
 
 	// ---- table
@@ -387,35 +472,47 @@ class ArmoPipelineReport {
 		return r_esc(v);
 	}
 
+	align(c) {
+		return ["money", "percent"].includes(c.type) ? "armr-r" : ["date", "int", "stage"].includes(c.type) ? "armr-c" : "";
+	}
+
 	render_table() {
 		const rows = this.data.rows;
 		const cols = this.visible_cols();
 		const total = rows.length;
 		const pages = Math.max(1, Math.ceil(total / this.page_size));
 		this.page_no = Math.min(this.page_no, pages);
-		const slice = rows.slice((this.page_no - 1) * this.page_size, this.page_no * this.page_size);
+		const start = (this.page_no - 1) * this.page_size;
+		const slice = rows.slice(start, start + this.page_size);
 		const cur = this.data.currency;
 		const head = cols.map((c) => {
 			const sorted = this.sort.by === c.key;
-			const label = ["money"].includes(c.type) ? `${c.label} <span class="armr-cur">(${r_esc(cur)})</span>` : c.label;
-			return `<th class="${["money", "percent"].includes(c.type) ? "armr-r" : ["date", "int", "stage"].includes(c.type) ? "armr-c" : ""}" aria-sort="${sorted ? (this.sort.order === "asc" ? "ascending" : "descending") : "none"}">
-				<button type="button" class="armr-sort" data-sort="${c.key}">${label}<span class="armr-arrow" aria-hidden="true">${sorted ? (this.sort.order === "asc" ? "▲" : "▼") : ""}</span></button></th>`;
+			const label = c.type === "money" ? `${c.label} <span class="armr-cur">${r_esc(cur)}</span>` : c.label;
+			return `<th class="${this.align(c)}" aria-sort="${sorted ? (this.sort.order === "asc" ? "ascending" : "descending") : "none"}">
+				<button type="button" class="armr-sort" data-sort="${c.key}"><span class="armr-sort__t">${label}</span><span class="armr-arrow" aria-hidden="true">${sorted ? (this.sort.order === "asc" ? "▲" : "▼") : "↕"}</span></button></th>`;
 		}).join("");
-		const body = slice.map((r) => `<tr>${cols.map((c) => `<td class="${["money", "percent"].includes(c.type) ? "armr-r" : ["date", "int", "stage"].includes(c.type) ? "armr-c" : c.type === "link" ? "armr-nowrap" : ""}">${this.cell(c, r)}</td>`).join("")}</tr>`).join("");
+		// rows of the same opportunity that follow each other (its revisions) repeat the opportunity + customer quietly
+		const body = slice.map((r, i) => {
+			const prev = i ? slice[i - 1] : start ? rows[start - 1] : null;
+			const rep = prev && prev.opportunity === r.opportunity;
+			return `<tr class="${rep ? "is-rep" : ""}">${cols.map((c) => `<td class="${this.align(c)} ${c.type === "link" ? "armr-nowrap" : ""} ${c.key === "customer_name" ? "armr-cust" : ""} armr-col-${c.key}" ${c.key === "customer_name" && r.customer_name ? `title="${r_esc(r.customer_name)}"` : ""}>${this.cell(c, r)}</td>`).join("")}</tr>`;
+		}).join("");
 		// totals over every filtered row (not just this page)
 		const sum = (k) => rows.reduce((a, r) => a + (r[k] == null ? 0 : flt(r[k])), 0);
 		const priced = rows.filter((r) => r.price != null && r.cost != null);
 		const p = priced.reduce((a, r) => a + r.price, 0), co = priced.reduce((a, r) => a + r.cost, 0);
 		const days = rows.filter((r) => r.days_to_quote != null).map((r) => r.days_to_quote);
 		const foot = cols.map((c, i) => {
-			let t = i === 0 ? `<b>${__("Total")}</b> <span class="armr-muted">(${total})</span>` : "";
-			if (["cost", "price", "gp", "materials_cost", "operations_cost"].includes(c.key)) t = `<b>${this.money(sum(c.key))}</b>`;
-			if (c.key === "margin") t = `<b>${p ? r_num(((p - co) / p) * 100) + "%" : "—"}</b>`;
-			if (c.key === "days_to_quote") t = `<b>${days.length ? r_num(days.reduce((a, b) => a + b, 0) / days.length, 1) : "—"}</b>`;
-			return `<td class="${["money", "percent"].includes(c.type) ? "armr-r" : "armr-c"}">${t}</td>`;
+			let t = i === 0 ? `${__("Total")} <span class="armr-muted">${__("{0} rows", [total])}</span>` : "";
+			if (["cost", "price", "gp", "materials_cost", "operations_cost"].includes(c.key)) t = `<bdi class="armr-money ${c.key === "gp" && sum(c.key) < 0 ? "armr-neg" : ""}">${r_num(sum(c.key))}</bdi>`;
+			if (c.key === "margin") t = p ? `${r_num(((p - co) / p) * 100)}%` : "—";
+			if (c.key === "days_to_quote") t = days.length ? r_num(days.reduce((a, b) => a + b, 0) / days.length, 1) : "—";
+			return `<td class="${i === 0 ? "" : this.align(c) || "armr-c"}">${t}</td>`;
 		}).join("");
-		this.$root.find(".armr-table").html(`<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}"><div class="armr-empty"><b>${__("No rows match these filters")}</b><span>${__("Try a wider period or clear some filters.")}</span><button class="btn btn-sm btn-default armr-reset">${__("Reset filters")}</button></div></td></tr>`}</tbody>${total ? `<tfoot><tr>${foot}</tr></tfoot>` : ""}`);
-		this.$root.find(".armr-table .armr-reset").on("click", () => this.reset());
+		const empty = `<div class="armr-empty">${frappe.utils.icon("es-line-search", "lg")}<b>${__("No rows match these filters")}</b><span>${__("Try a wider period or clear some filters.")}</span><button class="btn btn-sm btn-default armr-reset">${__("Reset filters")}</button></div>`;
+		this.$root.find(".armr-table").html(`<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}">${empty}</td></tr>`}</tbody>${total ? `<tfoot><tr>${foot}</tr></tfoot>` : ""}`);
+		this.render_mobile(slice, empty);
+		this.$root.find(".armr-tablecard .armr-reset").on("click", () => this.reset());
 		this.$root.find("[data-sort]").on("click", (e) => {
 			const k = e.currentTarget.dataset.sort;
 			this.sort = this.sort.by === k ? { by: k, order: this.sort.order === "asc" ? "desc" : "asc" } : { by: k, order: ["opportunity_date", "submitted_on", "cost", "price", "gp", "margin", "days_to_quote"].includes(k) ? "desc" : "asc" };
@@ -423,21 +520,52 @@ class ArmoPipelineReport {
 			this.sort_rows();
 			this.render_table();
 		});
-		this.$root.find(".armr-count").html(total ? __("{0} row(s) · showing {1}–{2}", [total, (this.page_no - 1) * this.page_size + 1, Math.min(total, this.page_no * this.page_size)]) : __("0 rows"));
-		this.$root.find(".armr-pager").html(pages > 1 ? `<button class="btn btn-xs btn-default" data-pg="prev" ${this.page_no === 1 ? "disabled" : ""}>‹ ${__("Prev")}</button>
-			<span>${__("Page {0} of {1}", [this.page_no, pages])}</span><button class="btn btn-xs btn-default" data-pg="next" ${this.page_no === pages ? "disabled" : ""}>${__("Next")} ›</button>` : "");
-		this.$root.find("[data-pg]").on("click", (e) => {
-			this.page_no += e.currentTarget.dataset.pg === "next" ? 1 : -1;
+		this.$root.find(".armr-count").html(total ? __("Showing {0}–{1} of {2} rows", [start + 1, Math.min(total, start + this.page_size), `<b>${total}</b>`]) : __("0 rows"));
+		this.render_pager(pages);
+	}
+
+	render_mobile(slice, empty) {
+		const col = (k) => this.meta.columns.find((c) => c.key === k);
+		const val = (k, r) => this.cell(col(k), r);
+		this.$root.find(".armr-mlist").html(slice.length ? slice.map((r) => `
+			<article class="armr-m">
+				<div class="armr-m__top">${val("opportunity", r)}${val("stage", r)}</div>
+				<div class="armr-m__cust">${r_esc(r.customer_name || "")}</div>
+				<div class="armr-m__meta">${r.opportunity_date ? frappe.datetime.str_to_user(r.opportunity_date) : ""}${r.quotation ? ` · ${val("quotation", r)}` : ""}</div>
+				${r.price != null || r.cost != null ? `<dl class="armr-m__nums">
+					<div><dt>${__("Price")}</dt><dd>${val("price", r)}</dd></div>
+					<div><dt>${__("Gross profit")}</dt><dd>${val("gp", r)}</dd></div>
+					<div><dt>${__("Margin")}</dt><dd>${val("margin", r)}</dd></div>
+				</dl>` : ""}
+			</article>`).join("") : empty);
+	}
+
+	render_pager(pages) {
+		const $p = this.$root.find(".armr-pager");
+		if (pages <= 1) return $p.html("");
+		const cur = this.page_no, nums = new Set([1, pages, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= pages));
+		let last = 0, html = "";
+		[...nums].sort((a, b) => a - b).forEach((n) => {
+			if (n - last > 1) html += `<span class="armr-pager__gap">…</span>`;
+			html += `<button class="armr-pg ${n === cur ? "is-on" : ""}" data-pg="${n}" ${n === cur ? 'aria-current="page"' : ""}>${n}</button>`;
+			last = n;
+		});
+		$p.html(`<button class="armr-pg" data-pg="prev" ${cur === 1 ? "disabled" : ""} aria-label="${__("Previous page")}">‹</button>${html}<button class="armr-pg" data-pg="next" ${cur === pages ? "disabled" : ""} aria-label="${__("Next page")}">›</button>`);
+		$p.find("[data-pg]").on("click", (e) => {
+			const v = e.currentTarget.dataset.pg;
+			this.page_no = v === "next" ? cur + 1 : v === "prev" ? cur - 1 : +v;
 			this.render_table();
 			this.$root.find(".armr-tablecard")[0].scrollIntoView({ block: "start", behavior: "smooth" });
 		});
 	}
 
 	render_skeleton() {
+		this.$root.find(".armr-mlist").html("");
 		this.$root.find(".armr-table").html(`<tbody>${[1, 2, 3, 4].map(() => `<tr class="armr-skel"><td><span></span><span></span><span></span><span></span></td></tr>`).join("")}</tbody>`);
 	}
 
 	render_error() {
+		this.$root.find(".armr-mlist").html("");
 		this.$root.find(".armr-table").html(`<tbody><tr><td><div class="armr-empty"><b>${__("Could not load the report")}</b><span>${__("Check your connection or permissions, then try again.")}</span><button class="btn btn-sm btn-default armr-retry">${__("Retry")}</button></div></td></tr></tbody>`);
 		this.$root.find(".armr-retry").on("click", () => (this.meta ? this.refresh() : location.reload()));
 	}
