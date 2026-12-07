@@ -63,7 +63,7 @@ class Messages:
 
 def compute_material(m, bom_qty, wastage_enabled, precision):
 	qty = D(m.qty)
-	batch_qty = qty * bom_qty if (m.qty_basis or "Per Unit") == "Per Unit" else qty
+	batch_qty = qty * bom_qty if (m.qty_basis or "Per Batch") == "Per Unit" else qty
 	waste = (D(m.waste_percent) / HUNDRED) if wastage_enabled else ZERO
 	rate = D(m.rate)
 	amount = batch_qty * rate
@@ -77,7 +77,7 @@ def compute_material(m, bom_qty, wastage_enabled, precision):
 
 def compute_operation(op, bom_qty, precision):
 	minutes = D(op.time_value) * (SIXTY if op.time_uom == "Hours" else 1)
-	if (op.time_basis or "Per Unit") == "Per Unit":
+	if (op.time_basis or "Per Batch") == "Per Unit":
 		minutes *= bom_qty
 	cost = minutes / SIXTY * D(op.hour_rate)
 	op.batch_minutes = qty_out(minutes, 4)
@@ -88,7 +88,7 @@ def compute_operation(op, bom_qty, precision):
 def compute_service(s, bom_qty, precision):
 	"""External service: supplier-performed work, no wastage."""
 	qty = D(s.qty)
-	batch_qty = qty * bom_qty if (s.qty_basis or "Per Unit") == "Per Unit" else qty
+	batch_qty = qty * bom_qty if (s.qty_basis or "Per Batch") == "Per Unit" else qty
 	amount = batch_qty * D(s.rate)
 	s.batch_qty = qty_out(batch_qty)
 	s.amount = money(amount, precision)

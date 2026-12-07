@@ -205,7 +205,7 @@ def _prepare_material(m, doc, settings, msgs, refresh_rates):
 	m.stock_uom = item.stock_uom
 	m.uom = m.uom or item.stock_uom
 	m.description = m.description or frappe.utils.strip_html(item.description or "")[:500]
-	m.qty_basis = m.qty_basis or "Per Unit"
+	m.qty_basis = m.qty_basis or "Per Batch"
 	if flt(m.qty) <= 0:
 		msgs.error("materials", _("Row {0}: quantity of {1} must be greater than zero").format(m.idx, m.item_code), m.idx)
 	if flt(m.waste_percent) < 0 or flt(m.waste_percent) >= 100:
@@ -216,7 +216,7 @@ def _prepare_material(m, doc, settings, msgs, refresh_rates):
 		cf = 1
 	m.conversion_factor = cf
 	if m.uom and _is_whole_uom(m.uom):
-		mult = flt(doc_bom_qty(doc, m.line_id)) if (m.qty_basis or "Per Unit") == "Per Unit" else 1
+		mult = flt(doc_bom_qty(doc, m.line_id)) if (m.qty_basis or "Per Batch") == "Per Unit" else 1
 		if _fractional(flt(m.qty) * mult * (1 + (flt(m.waste_percent) / 100 if settings.enable_wastage else 0))):
 			msgs.error("materials", _("Row {0}: {1} must be a whole number of {2} per BOM batch – use another UOM or adjust qty").format(
 				m.idx, m.item_code, m.uom), m.idx)
@@ -257,7 +257,7 @@ def _prepare_service(s, doc, settings, msgs, refresh_rates):
 	s.stock_uom = item.stock_uom
 	s.uom = s.uom or item.stock_uom
 	s.description = s.description or frappe.utils.strip_html(item.description or "")[:500]
-	s.qty_basis = s.qty_basis or "Per Unit"
+	s.qty_basis = s.qty_basis or "Per Batch"
 	if flt(s.qty) <= 0:
 		msgs.error("services", _("Row {0}: quantity of {1} must be greater than zero").format(s.idx, s.item_code), s.idx)
 	cf = rates.get_conversion_factor(s.item_code, s.uom, item.stock_uom)
@@ -292,7 +292,7 @@ def _prepare_operation(op, doc, msgs):
 	if not op.workstation:
 		op.workstation = frappe.get_cached_value("Operation", op.operation, "workstation")
 	op.time_uom = op.time_uom or "Minutes"
-	op.time_basis = op.time_basis or "Per Unit"
+	op.time_basis = op.time_basis or "Per Batch"
 	if flt(op.time_value) <= 0:
 		msgs.error("operations", _("Row {0}: planned time for {1} must be greater than zero").format(op.idx, op.operation), op.idx)
 	if not cint(op.is_manual_rate):

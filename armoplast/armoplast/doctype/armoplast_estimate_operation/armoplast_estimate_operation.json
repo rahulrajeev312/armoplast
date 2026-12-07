@@ -60,11 +60,11 @@
    "options": "Minutes\nHours"
   },
   {
-   "default": "Per Unit",
+   "default": "Per Batch",
    "fieldname": "time_basis",
    "fieldtype": "Select",
    "label": "Time Basis",
-   "options": "Per Unit\nPer Batch"
+   "options": "Per Batch\nPer Unit"
   },
   {
    "fieldname": "batch_minutes",

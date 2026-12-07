@@ -65,11 +65,11 @@
    "label": "Qty"
   },
   {
-   "default": "Per Unit",
+   "default": "Per Batch",
    "fieldname": "qty_basis",
    "fieldtype": "Select",
    "label": "Qty Basis",
-   "options": "Per Unit\nPer Batch"
+   "options": "Per Batch\nPer Unit"
   },
   {
    "columns": 1,

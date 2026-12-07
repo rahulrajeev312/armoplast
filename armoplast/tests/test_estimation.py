@@ -143,6 +143,22 @@ class TestCosting(ArmoplastTestBase):
 		self.assertEqual(pr["batch_cost"], 300 + 360 + 36 + 180)
 		self.assertEqual(pr["unit_cost"], 87.6)  # 876 / 10 – operations counted once per batch
 
+	def test_default_basis_is_per_batch(self):
+		p = line(bom_qty=100, quote_qty=100)
+		lid = p["line_id"]
+		mats = [{"line_id": lid, "item_code": "DEMO-RM-HANDLE", "qty": 200, "uom": "Nos"}]
+		ops = [{"line_id": lid, "operation": "CNC Cutting", "time_value": 60}]
+		svcs = [{"line_id": lid, "item_code": "DEMO-SV-HANDLE", "supplier": "Demo Metal Works", "qty": 100, "uom": "Nos"}]
+		r = api.calculate_estimate(json.dumps(self.payload([p], mats, ops, services=svcs)))
+		self.assertEqual(r["materials"][0]["qty_basis"], "Per Batch")
+		self.assertEqual(r["materials"][0]["batch_qty"], 200)
+		self.assertEqual(r["operations"][0]["time_basis"], "Per Batch")
+		self.assertEqual(r["operations"][0]["batch_minutes"], 60)
+		self.assertEqual(r["services"][0]["qty_basis"], "Per Batch")
+		self.assertEqual(r["services"][0]["batch_qty"], 100)
+		self.assertEqual(r["products"][0]["batch_cost"], 4320.0)
+		self.assertEqual(r["products"][0]["unit_cost"], 43.2)
+
 	def test_07_margin_markup_and_invalid_inputs(self):
 		self.assertEqual(costing.suggested_rate(189.2, "Target Margin", 35), 291.08)
 		self.assertEqual(costing.suggested_rate(100, "Markup", 25), 125.0)
@@ -752,8 +768,8 @@ class TestTotalsSplit(ArmoplastTestBase):
 	def test_split_scales_with_bom_batch_uom_and_waste_across_lines(self):
 		p1 = line(bom_qty=10, quote_qty=10)
 		p2 = line(finish="Split Two", sales_uom="Set", uom_conversion_factor=2, quote_qty=5)
-		m1 = [{"line_id": p1["line_id"], "item_code": "DEMO-RM-HANDLE", "qty": 2, "uom": "Nos", "waste_percent": 10}]
-		o1 = [{"line_id": p1["line_id"], "operation": "CNC Cutting", "time_value": 6}]  # 60 min per batch of 10
+		m1 = [{"line_id": p1["line_id"], "item_code": "DEMO-RM-HANDLE", "qty": 2, "uom": "Nos", "waste_percent": 10, "qty_basis": "Per Unit"}]
+		o1 = [{"line_id": p1["line_id"], "operation": "CNC Cutting", "time_value": 6, "time_basis": "Per Unit"}]  # 60 min per batch of 10
 		m2, o2 = walnut_rows(p2["line_id"])
 		r = api.calculate_estimate(json.dumps(self.payload([p1, p2], m1 + m2, o1 + o2)))
 		# line 1: batch = 20 handles x 15 = 300 + 10% waste 30; 60min @120/h = 120 -> per unit 45.0, x10 units

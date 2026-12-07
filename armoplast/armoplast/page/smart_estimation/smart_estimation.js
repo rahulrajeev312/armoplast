@@ -1404,7 +1404,7 @@ class ArmoProductEditor {
 				<th class="armo-num">${__("Amount (batch)")}</th><th>${__("Notes")}</th><th><span class="sr-only">${__("Remove")}</span></th></tr></thead><tbody></tbody></table></div>
 			${ro ? "" : `<button class="btn btn-xs btn-default armo-add-mat">+ ${__("Add Material")}</button> <span class="armo-muted armo-kbd">${__("Enter on the last field adds a row · Ctrl+Delete removes a row")}</span>`}`;
 		const operations = `
-			<div class="armo-muted">${__("Time × workstation hourly rate. Per Unit time is multiplied by BOM output qty once.")}</div>
+			<div class="armo-muted">${__("Time × workstation hourly rate. Per Batch is the default; Per Unit time is multiplied by BOM output qty once.")}</div>
 			<div class="armo-table-wrap"><table class="armo-table armo-table--grid armo-ops"><thead><tr>
 				<th>${__("Seq")}</th><th style="min-width:160px">${__("Operation")}</th><th style="min-width:160px">${__("Workstation")}</th>
 				<th class="armo-num">${__("Time")}</th><th>${__("Unit")}</th><th>${__("Basis")}</th><th class="armo-num">${__("Hourly Rate")}</th>
@@ -1673,7 +1673,7 @@ class ArmoProductEditor {
 		if (!recent.length) return $r.empty();
 		$r.html(`<span class="armo-muted">${__("Recent")}:</span> ${recent.map((r) => `<button class="armo-pill" data-code="${esc(r.code)}" title="${esc(r.name || "")}">+ ${esc(r.code)}</button>`).join("")}`);
 		$r.find(".armo-pill").on("click", (e) => {
-			const m = { line_id: this.p.line_id, item_code: e.currentTarget.dataset.code, qty: 1, qty_basis: "Per Unit", waste_percent: 0 };
+			const m = { line_id: this.p.line_id, item_code: e.currentTarget.dataset.code, qty: 1, qty_basis: "Per Batch", waste_percent: 0 };
 			this.materials.push(m);
 			this.fetch_material(m, null);
 		});
@@ -1693,7 +1693,7 @@ class ArmoProductEditor {
 		return `<tr data-i="${i}">
 			<td><div class="armo-cell-ctl" data-c="item_code"></div><div class="armo-muted armo-cell-sub" title="${esc(m.description || "")}">${esc(m.item_name || "")}</div></td>
 			<td><input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="qty" value="${esc(m.qty ?? "")}" aria-label="${__("Qty")}" ${ro ? "disabled" : ""}></td>
-			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Unit", "Per Batch"].map((b) => `<option ${m.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
+			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Batch", "Per Unit"].map((b) => `<option ${m.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
 			<td><select class="form-control input-xs" data-k="uom" aria-label="${__("UOM")}" ${ro ? "disabled" : ""}>${uoms.map((u) => `<option ${m.uom === u ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
 			<td class="armo-num armo-ratecell">
 				${m.is_manual_rate ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="rate" value="${esc(m.rate ?? "")}" aria-label="${__("Manual rate")}" ${can_manual ? "" : "disabled"}>` : `<span class="armo-out" data-o="rate"></span>`}
@@ -1789,7 +1789,7 @@ class ArmoProductEditor {
 	}
 
 	add_material() {
-		this.materials.push({ line_id: this.p.line_id, qty: 1, qty_basis: "Per Unit", waste_percent: 0 });
+		this.materials.push({ line_id: this.p.line_id, qty: 1, qty_basis: "Per Batch", waste_percent: 0 });
 		this.render_materials(true);
 	}
 
@@ -1859,7 +1859,7 @@ class ArmoProductEditor {
 			<td><div class="armo-cell-ctl" data-c="item_code"></div><div class="armo-muted armo-cell-sub">${esc(v.item_name || "")}</div></td>
 			<td><div class="armo-cell-ctl" data-c="supplier"></div></td>
 			<td><input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="qty" value="${esc(v.qty ?? "")}" aria-label="${__("Qty")}" ${ro ? "disabled" : ""}></td>
-			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Unit", "Per Batch"].map((b) => `<option ${v.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
+			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Batch", "Per Unit"].map((b) => `<option ${v.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
 			<td><select class="form-control input-xs" data-k="uom" aria-label="${__("UOM")}" ${ro ? "disabled" : ""}>${uoms.map((u) => `<option ${v.uom === u ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
 			<td class="armo-num armo-ratecell">
 				${v.is_manual_rate ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="rate" value="${esc(v.rate ?? "")}" aria-label="${__("Supplier rate")}" ${can_manual ? "" : "disabled"}>` : `<span class="armo-out" data-o="rate"></span>`}
@@ -1927,7 +1927,7 @@ class ArmoProductEditor {
 	}
 
 	add_service() {
-		this.services.push({ line_id: this.p.line_id, qty: 1, qty_basis: "Per Unit" });
+		this.services.push({ line_id: this.p.line_id, qty: 1, qty_basis: "Per Batch" });
 		this.render_services(true);
 	}
 
@@ -1947,7 +1947,7 @@ class ArmoProductEditor {
 	new_service_item() {
 		frappe.prompt([{ fieldname: "item_name", fieldtype: "Data", label: __("Service name"), reqd: 1, description: __("e.g. Powder coating, Metal handle fabrication") }],
 			(vals) => armo_call("create_service_item", { item_name: vals.item_name }).then((code) => {
-				this.services.push({ line_id: this.p.line_id, item_code: code, qty: 1, qty_basis: "Per Unit" });
+				this.services.push({ line_id: this.p.line_id, item_code: code, qty: 1, qty_basis: "Per Batch" });
 				this.fetch_service(this.services[this.services.length - 1], null);
 			}), __("New external service item"), __("Create"));
 	}
@@ -1964,7 +1964,7 @@ class ArmoProductEditor {
 			<td><div class="armo-cell-ctl" data-c="workstation"></div></td>
 			<td><input class="form-control input-xs armo-num armo-narrow" type="number" step="any" min="0" data-k="time_value" value="${esc(op.time_value ?? "")}" aria-label="${__("Time")}" ${ro ? "disabled" : ""}></td>
 			<td><select class="form-control input-xs" data-k="time_uom" aria-label="${__("Time unit")}" ${ro ? "disabled" : ""}>${["Minutes", "Hours"].map((u) => `<option value="${u}" ${op.time_uom === u ? "selected" : ""}>${__(u)}</option>`).join("")}</select></td>
-			<td><select class="form-control input-xs" data-k="time_basis" aria-label="${__("Time basis")}" ${ro ? "disabled" : ""}>${["Per Unit", "Per Batch"].map((u) => `<option value="${u}" ${op.time_basis === u ? "selected" : ""}>${__(u)}</option>`).join("")}</select></td>
+			<td><select class="form-control input-xs" data-k="time_basis" aria-label="${__("Time basis")}" ${ro ? "disabled" : ""}>${["Per Batch", "Per Unit"].map((u) => `<option value="${u}" ${op.time_basis === u ? "selected" : ""}>${__(u)}</option>`).join("")}</select></td>
 			<td class="armo-num armo-ratecell">${op.is_manual_rate ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="hour_rate" value="${esc(op.hour_rate ?? "")}" aria-label="${__("Manual hourly rate")}" ${can_manual ? "" : "disabled"}>` : `<span class="armo-out" data-o="hour_rate"></span>`}
 				${can_manual ? `<button class="armo-icon-btn armo-manual-btn ${op.is_manual_rate ? "is-on" : ""}" data-act="manual" aria-label="${__("Toggle manual rate")}" title="${__("Manual hourly rate")}">✎</button>` : ""}</td>
 			<td class="armo-num"><span class="armo-out" data-o="cost"></span><div class="armo-muted armo-out" data-o="mins"></div></td>
@@ -2042,7 +2042,7 @@ class ArmoProductEditor {
 	}
 
 	add_operation() {
-		this.operations.push({ line_id: this.p.line_id, time_uom: "Minutes", time_basis: "Per Unit" });
+		this.operations.push({ line_id: this.p.line_id, time_uom: "Minutes", time_basis: "Per Batch" });
 		this.render_operations();
 		setTimeout(() => this.$w.find(".armo-ops tbody tr[data-i]:last input").first().trigger("focus"), 60);
 	}
