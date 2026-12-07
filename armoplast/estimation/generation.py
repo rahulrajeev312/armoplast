@@ -354,6 +354,7 @@ def _fill_quotation(q, doc, settings, warnings):
 			len(manual), ", ".join(r.get("item_code") for r in manual)))
 	q.run_method("set_missing_values")
 	q.run_method("calculate_taxes_and_totals")
+	_normalize_created_user(q, warnings)
 
 
 def _verify_quotation(q, doc):
@@ -362,6 +363,31 @@ def _verify_quotation(q, doc):
 		row = by_line.get(p.line_id)
 		if not row or abs(flt(row.rate) - flt(p.selling_rate)) > 0.0001 or abs(flt(row.qty) - flt(p.quote_qty)) > 0.0001:
 			frappe.throw(_("Quotation line for {0} did not keep the estimated rate/qty – generation aborted").format(p.item_code))
+
+
+
+def _normalize_created_user(q, warnings):
+	"""Normalize the optional site-specific Created field after Opportunity mapping."""
+	field = q.meta.get_field("created")
+	if not field or field.fieldtype != "Link" or field.options != "User":
+		return
+	value = q.get("created")
+	if not value or frappe.db.exists("User", value):
+		return
+
+	# Opportunity may store a display name rather than the User document ID.
+	full_name_field = q.meta.get_field("custom_created_full_name")
+	if full_name_field and full_name_field.fieldtype in ("Data", "Small Text", "Read Only"):
+		q.set("custom_created_full_name", value)
+
+	matches = frappe.get_all("User", filters={"full_name": value}, pluck="name", limit_page_length=2)
+	if len(matches) == 1:
+		q.set("created", matches[0])
+	elif field.reqd:
+		frappe.throw(_("Created must reference a unique existing User. Please correct the source Opportunity."))
+	else:
+		q.set("created", None)
+		warnings.append(_("Created could not be mapped to a unique User; the optional User link was left empty."))
 
 
 def create_quotation(doc, settings, qplan=None, warnings=None):
