@@ -180,6 +180,7 @@ def create_item(p, doc, settings):
 		"item_group": p.item_group,
 		"stock_uom": p.stock_uom,
 		"description": p.description,
+		"disabled": 0,
 		"is_stock_item": 1,
 		"include_item_in_manufacturing": 1,
 		"is_sales_item": 1,
@@ -198,6 +199,9 @@ def create_item(p, doc, settings):
 	if wh and frappe.db.get_value("Warehouse", wh, "company") == doc.company:
 		item.append("item_defaults", {"company": doc.company, "default_warehouse": wh})
 	item.insert()
+	frappe.clear_document_cache("Item", item.name)
+	if cint(frappe.db.get_value("Item", item.name, "disabled")):
+		frappe.throw(_("Newly generated Item {0} is unexpectedly disabled.").format(item.name))
 	urls = [p.image] + [a["url"] for a in json.loads(p.attachments or "[]")]
 	for url in dict.fromkeys(u for u in urls if u):  # every drawing, de-duplicated, under standard File rules
 		_attach_image(url, item.name)
