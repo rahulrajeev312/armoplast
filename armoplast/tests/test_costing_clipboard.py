@@ -160,3 +160,36 @@ class TestCostingClipboard(TestCase):
 		self.assertEqual(doc.products[1].selling_rate, 99)
 		self.assertEqual(doc.products[1].line_amount, 693)
 		self.assertEqual(doc.products[1].service_cost, 14)
+
+
+class TestDefaultTargetMargin(TestCase):
+	def test_blank_settings_use_25_but_explicit_defaults_are_preserved(self):
+		from armoplast.estimation import settings
+
+		for configured, expected in ((None, 25), ("", 25), (25, 25), (35, 35), (0, 0)):
+			with self.subTest(configured=configured):
+				doc = frappe._dict(allowed_item_groups=[], as_dict=lambda: {"default_target_margin": configured})
+				with patch.object(frappe, "get_cached_doc", return_value=doc):
+					self.assertEqual(settings.get_settings().default_target_margin, expected)
+
+	def test_migration_updates_only_default_margin_setting(self):
+		from armoplast.patches.v1 import set_default_target_margin_25
+		from armoplast.estimation.settings import SETTINGS
+
+		with patch.object(frappe.db, "sql", return_value=[(1,)]), \
+			patch.object(frappe.db, "set_single_value") as set_value, patch.object(frappe, "clear_document_cache") as clear_cache:
+			set_default_target_margin_25.execute()
+			set_value.assert_called_once_with(SETTINGS, "default_target_margin", 25)
+			clear_cache.assert_called_once_with(SETTINGS, SETTINGS)
+
+	def test_migration_does_not_create_partial_settings_on_a_fresh_install(self):
+		from armoplast.patches.v1 import set_default_target_margin_25
+
+		with patch.object(frappe.db, "sql", return_value=[]), patch.object(frappe.db, "set_single_value") as set_value:
+			set_default_target_margin_25.execute()
+			set_value.assert_not_called()
+
+	def test_25_percent_margin_and_explicitly_changed_margin_calculate_correctly(self):
+		self.assertEqual(costing.suggested_rate(100, "Target Margin", 25), 133.33)
+		self.assertEqual(costing.suggested_rate(100, "Target Margin", 35), 153.85)
+		self.assertEqual(costing.suggested_rate(100, "Target Margin", 0), 100)
