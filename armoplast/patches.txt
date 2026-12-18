@@ -9,3 +9,4 @@ armoplast.patches.v1.backfill_cost_split
 armoplast.patches.v1.backfill_quotation_submitted_on
 armoplast.patches.v1.add_external_services
 armoplast.patches.v1.add_opportunity_requirements
+armoplast.patches.v1.set_default_target_margin_25

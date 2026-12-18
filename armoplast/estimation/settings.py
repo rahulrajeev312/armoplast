@@ -6,6 +6,7 @@ MANAGER_ROLE = "Armoplast Estimation Manager"
 ESTIMATOR_ROLE = "Armoplast Estimator"
 
 DEFAULT_ITEM_CODE_SERIES = "ARM-FG-.YYYY.-.#####"
+DEFAULT_TARGET_MARGIN = 25
 
 
 def get_settings():
@@ -18,7 +19,7 @@ def get_settings():
 	s.rate_override_role = s.rate_override_role or MANAGER_ROLE
 	s.name_override_role = s.name_override_role or MANAGER_ROLE
 	s.default_pricing_mode = s.default_pricing_mode or "Target Margin"
-	s.default_target_margin = flt(s.default_target_margin)
+	s.default_target_margin = DEFAULT_TARGET_MARGIN if s.default_target_margin in (None, "") else flt(s.default_target_margin)
 	s.default_markup = flt(s.default_markup)
 	s.min_margin_warning = flt(s.min_margin_warning)
 	s.block_below_cost = cint(s.block_below_cost)

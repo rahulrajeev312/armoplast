@@ -6,6 +6,8 @@ Runs on `after_install` and `after_migrate`; every step is idempotent.
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
+from armoplast.estimation.settings import DEFAULT_TARGET_MARGIN
+
 ROLES = ("Armoplast Estimator", "Armoplast Estimation Manager")
 ROLE_PROFILE = "Armoplast Estimator Profile"
 # what an estimator needs to also *generate* (create Item, BOM, Quotation) with standard ERPNext roles
@@ -102,7 +104,7 @@ def ensure_settings_defaults():
 	changed = False
 	if first_time:  # Check/Percent defaults are only applied once, so admins can later turn them off
 		s.update({"enable_wastage": 1, "block_below_cost": 1, "reuse_identical_scopes": 1, "include_specs_in_quote": 1,
-			"default_target_margin": 30, "default_markup": 40, "min_margin_warning": 15, "show_currency_code": 1})
+			"default_target_margin": DEFAULT_TARGET_MARGIN, "default_markup": 40, "min_margin_warning": 15, "show_currency_code": 1})
 		changed = True
 	defaults = {
 		"material_rate_source": "Price List",
