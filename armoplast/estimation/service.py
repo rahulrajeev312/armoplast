@@ -7,6 +7,7 @@ production identity, fingerprints the scope and derives each line's status.
 
 import json
 import uuid
+from collections import Counter
 
 import frappe
 from frappe import _
@@ -428,12 +429,25 @@ def check_overrides(doc):
 	settings = get_settings()
 	before = doc.get_doc_before_save() if not doc.is_new() else None
 	old_rates = {}
+	old_manual = Counter()
 	old_names = {}
+
+	def rate_signature(table, row):
+		# idx is global to a child table, so inserting/replacing another product's rows can
+		# move an unchanged manual rate. Match by product, target and rate context instead.
+		# Count occurrences: duplicating an existing rate still needs override permission.
+		if table == "operations":
+			return (table, row.line_id, row.get("operation"), row.get("workstation"), flt(row.get("hour_rate")))
+		return (table, row.line_id, row.get("item_code"), row.get("uom"),
+			row.get("supplier") if table == "services" else None, flt(row.get("rate")))
+
 	if before:
 		for table in ("materials", "operations", "services"):
 			for r in before.get(table) or []:
 				key = (table, r.line_id, r.get("item_code") or r.get("operation"), r.idx)
 				old_rates[key] = (cint(r.is_manual_rate), flt(r.get("hour_rate") if table == "operations" else r.get("rate")))
+				if cint(r.is_manual_rate):
+					old_manual[rate_signature(table, r)] += 1
 		old_names = {p.line_id: p.item_name_override for p in before.products}
 
 	events = []
@@ -443,7 +457,9 @@ def check_overrides(doc):
 				continue
 			value = flt(r.get("hour_rate") if table == "operations" else r.get("rate"))
 			key = (table, r.line_id, r.get("item_code") or r.get("operation"), r.idx)
-			if old_rates.get(key) == (1, value):
+			signature = rate_signature(table, r)
+			if old_manual[signature]:
+				old_manual[signature] -= 1
 				continue
 			if not user_has_role(settings.rate_override_role):
 				frappe.throw(

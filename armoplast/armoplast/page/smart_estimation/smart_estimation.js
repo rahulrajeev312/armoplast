@@ -176,6 +176,7 @@ class ArmoEstimationPage {
 		this.busy = false;
 		this.selected = new Set();
 		this.expanded = new Set();
+		this.costing_clipboard = null; // in-memory, scoped to the open estimation
 		this.doc = this.blank_doc();
 		this.$root = $(`<div class="armo"></div>`).appendTo(page.main);
 		this.make_toolbar();
@@ -243,6 +244,7 @@ class ArmoEstimationPage {
 	}
 
 	reset() {
+		this.costing_clipboard = null;
 		this.doc = this.blank_doc();
 		this.ctx = null;
 		this.dirty = false;
@@ -253,6 +255,7 @@ class ArmoEstimationPage {
 	}
 
 	load(name) {
+		this.costing_clipboard = null;
 		this.render_skeleton();
 		return armo_call("get_estimation", { name }).then((doc) => {
 			this.set_doc(doc);
@@ -374,6 +377,7 @@ class ArmoEstimationPage {
 		if (this._silent || this._reverting) return;
 		if (!value || value === this.doc.opportunity) return;
 		const apply = () => this.fetch_context(value).then(() => {
+			this.costing_clipboard = null;
 			this.doc.opportunity = value;
 			ARMO_HEADER_FIELDS.forEach((k) => (this.doc[k] = this.ctx[k]));
 			this.mark_dirty();
@@ -1314,7 +1318,12 @@ class ArmoProductEditor {
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				frappe.confirm(__("Discard changes to this product?"), () => this.close(true));
+				return;
 			}
+			// The dialog is really closing. A previous preview must not update a saved product.
+			this._closed = true;
+			clearTimeout(this._t);
+			this._seq = (this._seq || 0) + 1;
 		});
 		d.$wrapper.on("hidden.bs.modal", () => this.observer && this.observer.disconnect());
 		d.$wrapper.on("keydown", (e) => {
@@ -1332,7 +1341,7 @@ class ArmoProductEditor {
 		d.show();
 		this.refresh_outputs();
 		this.recalc();
-		setTimeout(() => this.observe_sections(), 400);
+		setTimeout(() => { if (!this._closed) this.observe_sections(); }, 400);
 	}
 
 	close(force) {
@@ -1341,7 +1350,7 @@ class ArmoProductEditor {
 	}
 
 	touch() {
-		if (this.readonly) return;
+		if (this.readonly || this._closed) return;
 		this.changed = true;
 		clearTimeout(this._t);
 		this._t = setTimeout(() => this.recalc(), 300);
@@ -1354,6 +1363,77 @@ class ArmoProductEditor {
 			operations: this.operations.filter((o) => o.operation),
 			services: this.services.filter((v) => v.item_code),
 		};
+	}
+
+	// --------------------------------------------------------------- item-to-item costing clipboard
+	copy_costing() {
+		if (this.readonly || this.page.locked || this._closed || this._saving) return;
+		// Copy entered row values (and display metadata), never child identities or calculated totals.
+		const pick = (rows, key, fields) => clone(rows.filter((r) => r[key]).map((r) => {
+			const out = {};
+			fields.forEach((f) => { if (r[f] !== undefined) out[f] = r[f]; });
+			return out;
+		}));
+		const materials = pick(this.materials, "item_code", ["item_code", "item_name", "description", "qty", "qty_basis", "uom",
+			"stock_uom", "conversion_factor", "_uoms", "rate", "is_manual_rate", "rate_source", "rate_as_of", "waste_percent", "notes"]);
+		const operations = pick(this.operations, "operation", ["operation", "workstation", "time_value", "time_uom",
+			"time_basis", "hour_rate", "is_manual_rate", "notes"]);
+		if (!materials.length && !operations.length) {
+			return ArmoNotify.show(__("Add at least one raw material or operation before copying."), "warn");
+		}
+		this.page.costing_clipboard = { line_id: this.p.line_id, bom_qty: num(this.p.bom_qty) || 1, materials, operations };
+		this.refresh_costing_clipboard();
+		ArmoNotify.show(__("Copied {0} material(s) and {1} operation(s). Open another product to paste.", [materials.length, operations.length]), "success");
+	}
+
+	refresh_costing_clipboard() {
+		const c = this.page.costing_clipboard;
+		this.$w.find(".armo-paste-costing").prop("disabled", this.readonly || this.page.locked || !c || c.line_id === this.p.line_id);
+		this.$w.find(".armo-costing-clipboard-status").text(c ? __("Copied: {0} material(s), {1} operation(s)", [c.materials.length, c.operations.length]) : "");
+	}
+
+	paste_costing() {
+		const c = this.page.costing_clipboard;
+		if (this.readonly || this.page.locked || this._closed || this._saving || !c || c.line_id === this.p.line_id) return;
+
+		const has_manual = [...c.materials, ...c.operations].some((r) => num(r.is_manual_rate));
+		const reset_manual = has_manual && !this.settings.can_override_rates;
+		const has_batch = c.materials.some((r) => (r.qty_basis || "Per Batch") === "Per Batch")
+			|| c.operations.some((r) => (r.time_basis || "Per Batch") === "Per Batch");
+		const dest_batch = num(this.p.bom_qty) || 1;
+		const warnings = [];
+		if (this.materials.some((m) => m.item_code) || this.operations.some((o) => o.operation)) {
+			warnings.push(__("Replace this product's existing raw materials and operations with the copied rows?"));
+		}
+		if (has_batch && c.bom_qty !== dest_batch) {
+			warnings.push(__("Source BOM quantity: {0}; destination: {1}. Per-batch material quantities and operation times will be copied unchanged. Review them for the new batch size.", [c.bom_qty, dest_batch]));
+		}
+		if (reset_manual) {
+			warnings.push(__("You do not have permission to apply new manual rates. Copied manual rates will be replaced with automatic rates."));
+		}
+		const apply = () => {
+			if (this.readonly || this.page.locked || this._closed || this._saving || this.page.costing_clipboard !== c) return;
+			const copy_rows = (rows, rate_field) => clone(rows).map((r) => {
+				r.line_id = this.p.line_id;
+				if (reset_manual && num(r.is_manual_rate)) {
+					r.is_manual_rate = 0;
+					delete r[rate_field];
+					delete r.rate_source;
+					delete r.rate_as_of;
+				}
+				return r;
+			});
+			this.materials = copy_rows(c.materials, "rate");
+			this.operations = copy_rows(c.operations, "hour_rate");
+			this._seq = (this._seq || 0) + 1; // ignore any in-flight calculation for the removed rows
+			// Do not modify the product's scope, qty, pricing settings or external services.
+			this.render_materials();
+			this.render_operations();
+			this.touch();
+			ArmoNotify.show(__("Pasted {0} material(s) and {1} operation(s). Review quantities and save the product.", [this.materials.length, this.operations.length]), "success");
+		};
+		if (warnings.length) frappe.confirm(warnings.join(" "), apply);
+		else apply();
 	}
 
 	// --------------------------------------------------------------- layout
@@ -1428,6 +1508,11 @@ class ArmoProductEditor {
 		$w.html(`
 		<div class="armo-editor">
 			<div class="armo-editor__main">
+				${ro ? "" : `<div class="mb-2">
+					<button type="button" class="btn btn-sm btn-default armo-copy-costing">${__("Copy Materials & Operations")}</button>
+					<button type="button" class="btn btn-sm btn-default armo-paste-costing" disabled>${__("Paste Materials & Operations")}</button>
+					<span class="armo-muted ml-2 armo-costing-clipboard-status" role="status"></span>
+				</div>`}
 				<nav class="armo-editor__nav" aria-label="${__("Sections")}">
 					${[["basic", 1, __("Product")], ["materials", 2, __("Raw Materials")], ["operations", 3, __("Operations")], ["services", 4, __("External Services")], ["pricing", 5, __("Pricing")]]
 						.map(([k, n, t]) => `<a href="#" data-goto="${k}"><span data-navstate="${k}"></span>${n} ${t}</a>`).join("")}
@@ -1441,6 +1526,9 @@ class ArmoProductEditor {
 			<aside class="armo-editor__cost" aria-live="polite"></aside>
 		</div>`);
 		this.$w = $w;
+		$w.find(".armo-copy-costing").on("click", () => this.copy_costing());
+		$w.find(".armo-paste-costing").on("click", () => this.paste_costing());
+		this.refresh_costing_clipboard();
 		$w.find("[data-goto]").on("click", (e) => {
 			e.preventDefault();
 			const key = e.currentTarget.dataset.goto;
@@ -1795,6 +1883,7 @@ class ArmoProductEditor {
 
 	fetch_material(m, uom) {
 		armo_call("get_material_defaults", { item_code: m.item_code, company: this.page.doc.company, uom }).then((r) => {
+			if (this._closed || !this.materials.includes(m)) return; // a paste may have replaced this row
 			Object.assign(m, { item_name: r.item_name, stock_uom: r.stock_uom, uom: r.uom, conversion_factor: r.conversion_factor, _uoms: r.uoms });
 			if (!m.description || !uom) m.description = r.description;
 			if (!m.is_manual_rate) Object.assign(m, { rate: r.rate, rate_source: r.rate_source, rate_as_of: r.rate_as_of, _stale: r.stale });
@@ -2049,6 +2138,7 @@ class ArmoProductEditor {
 
 	fetch_operation(op) {
 		armo_call("get_operation_defaults", { operation: op.operation, workstation: op.workstation, company: this.page.doc.company }).then((r) => {
+			if (this._closed || !this.operations.includes(op)) return; // a paste may have replaced this row
 			op.workstation = r.workstation;
 			if (!op.is_manual_rate) op.hour_rate = r.hour_rate;
 			this.render_operations();
@@ -2058,6 +2148,7 @@ class ArmoProductEditor {
 
 	// --------------------------------------------------------------- live server calc
 	recalc() {
+		if (this._closed) return Promise.resolve();
 		const page = this.page;
 		const seq = (this._seq = (this._seq || 0) + 1);
 		// only filled rows go to the server; results are mapped back onto the same row objects
@@ -2110,7 +2201,9 @@ class ArmoProductEditor {
 			if (!this.p.item_code) this.code_preview = (doc.item_code_preview || {})[this.p.line_id] || this.code_preview;
 			this.refresh_outputs();
 			this.load_hints();
-		}).catch(() => {}).finally(() => this.$w.find(".armo-editor__cost").removeClass("is-loading"));
+		}).catch(() => {}).finally(() => {
+			if (seq === this._seq && !this._closed) this.$w.find(".armo-editor__cost").removeClass("is-loading");
+		});
 	}
 
 	load_hints() {
@@ -2241,6 +2334,8 @@ class ArmoProductEditor {
 
 	// --------------------------------------------------------------- save
 	save(add_next) {
+		if (this.readonly || this.page.locked || this._closed || this._saving) return;
+		this._saving = true;
 		const p = this.p;
 		Object.entries(this.ctl).forEach(([k, c]) => {
 			if (c.get_value() !== undefined) p[k] = c.get_value();
