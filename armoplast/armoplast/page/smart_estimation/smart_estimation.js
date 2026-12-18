@@ -1273,7 +1273,7 @@ class ArmoProductEditor {
 		if (idx == null) {
 			this.p = {
 				line_id: uid(), pricing_mode: this.settings.default_pricing_mode || "Target Margin",
-				target_margin: this.settings.default_target_margin, markup: this.settings.default_markup,
+				target_margin: this.settings.default_target_margin ?? 25, markup: this.settings.default_markup,
 				stock_uom: this.settings.default_stock_uom || "Nos", sales_uom: this.settings.default_stock_uom || "Nos",
 				uom_conversion_factor: 1, bom_qty: 1, quote_qty: 1,
 				item_group: (this.settings.allowed_item_groups || []).length === 1 ? this.settings.allowed_item_groups[0] : null,
@@ -1352,6 +1352,7 @@ class ArmoProductEditor {
 	touch() {
 		if (this.readonly || this._closed) return;
 		this.changed = true;
+		this._seq = (this._seq || 0) + 1; // a response for older input must not replace the current preview
 		clearTimeout(this._t);
 		this._t = setTimeout(() => this.recalc(), 300);
 	}
@@ -1564,7 +1565,7 @@ class ArmoProductEditor {
 		this.bind_drop();
 		this.sync_pricing_mode();
 		const src = this.settings.material_rate_source;
-		$w.find(".armo-rate-src-note").text(__("Rates: {0}{1}. ✎ = manual rate (needs permission, audited).", [
+		$w.find(".armo-rate-src-note").text(__("Rates: {0}{1}. Edit the material rate directly (permission required, audited). ↺ restores the automatic rate.", [
 			__(src || "—"), this.settings.fallback_rate_source ? " → " + __(this.settings.fallback_rate_source) : ""]));
 	}
 
@@ -1773,20 +1774,77 @@ class ArmoProductEditor {
 		store.set("recent-materials", recent.slice(0, 12));
 	}
 
+	can_edit_material_rate(m) {
+		return !!(this.settings.can_override_rates && !this.readonly && !this.page.locked
+			&& !this._closed && !this._saving && m.item_code && this.materials.includes(m));
+	}
+
+	material_rate_input_value(m) {
+		// A missing automatic rate is shown as empty, while an invalid manual value stays visible for correction.
+		return num(m.is_manual_rate) || num(m.rate) > 0 ? (m.rate ?? "") : "";
+	}
+
+	edit_material_rate(m, raw) {
+		if (!this.can_edit_material_rate(m)) return false;
+		const value = raw === "" || raw == null ? null : Number(raw);
+		if (value !== null && !Number.isFinite(value)) return false;
+		const current = this.material_rate_input_value(m);
+		if (value === (current === "" ? null : Number(current))) return false;
+		m.rate = value;
+		m.is_manual_rate = 1;
+		m.rate_source = "Manual";
+		m.rate_as_of = null;
+		this.touch();
+		return true;
+	}
+
+	restore_material_rate(m) {
+		if (!this.can_edit_material_rate(m) || !num(m.is_manual_rate)) return false;
+		m.is_manual_rate = 0;
+		m.rate = null;
+		m.rate_source = null;
+		m.rate_as_of = null;
+		this.touch();
+		return true;
+	}
+
+	refresh_material_rate_controls(tr, m) {
+		const $row = $(tr);
+		const manual = !!num(m.is_manual_rate);
+		const missing = m.item_code && (!(num(m.rate) > 0) || (!manual && m.rate_source === "Missing"));
+		const $input = $row.find('input[data-k="rate"]');
+		// Do not overwrite an in-progress manual edit or re-render the input (which would steal focus).
+		if (!manual && $input.length) {
+			const value = String(this.material_rate_input_value(m));
+			if (String($input.val() ?? "") !== value) $input.val(value);
+		}
+		$input.prop("disabled", !this.can_edit_material_rate(m));
+		const b = RATE_BADGE(manual ? "Manual" : m.rate_source);
+		$row.find('[data-o="badge"]').attr("class", `armo-badge ${b.cls ? `armo-badge--${b.cls}` : ""}`).attr("title", `${b.title}${m.rate_as_of ? " · " + __("as of {0}", [frappe.datetime.str_to_user(m.rate_as_of)]) : ""}`).text(m.item_code ? b.code : "");
+		$row.find('[data-act="rate-auto"]').toggle(manual && this.can_edit_material_rate(m));
+		$row.toggleClass("armo-row--error", !!missing);
+		return missing;
+	}
+
+	material_uom_options(m) {
+		const uoms = m._uoms && m._uoms.length ? m._uoms : [m.uom || m.stock_uom].filter(Boolean);
+		return uoms.map((u) => `<option ${m.uom === u ? "selected" : ""}>${esc(u)}</option>`).join("");
+	}
+
 	mat_row_html(m, i) {
 		const ro = this.readonly;
-		const can_manual = this.settings.can_override_rates && !ro;
-		const uoms = m._uoms && m._uoms.length ? m._uoms : [m.uom || m.stock_uom].filter(Boolean);
-		const badge = RATE_BADGE(m.rate_source);
+		const can_manual = this.settings.can_override_rates && !ro && !this.page.locked;
+		const manual = !!num(m.is_manual_rate);
+		const badge = RATE_BADGE(manual ? "Manual" : m.rate_source);
 		return `<tr data-i="${i}">
 			<td><div class="armo-cell-ctl" data-c="item_code"></div><div class="armo-muted armo-cell-sub" title="${esc(m.description || "")}">${esc(m.item_name || "")}</div></td>
 			<td><input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="qty" value="${esc(m.qty ?? "")}" aria-label="${__("Qty")}" ${ro ? "disabled" : ""}></td>
 			<td><select class="form-control input-xs" data-k="qty_basis" aria-label="${__("Basis")}" ${ro ? "disabled" : ""}>${["Per Batch", "Per Unit"].map((b) => `<option ${m.qty_basis === b ? "selected" : ""} value="${b}">${__(b)}</option>`).join("")}</select></td>
-			<td><select class="form-control input-xs" data-k="uom" aria-label="${__("UOM")}" ${ro ? "disabled" : ""}>${uoms.map((u) => `<option ${m.uom === u ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></td>
+			<td><select class="form-control input-xs" data-k="uom" aria-label="${__("UOM")}" ${ro ? "disabled" : ""}>${this.material_uom_options(m)}</select></td>
 			<td class="armo-num armo-ratecell">
-				${m.is_manual_rate ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="rate" value="${esc(m.rate ?? "")}" aria-label="${__("Manual rate")}" ${can_manual ? "" : "disabled"}>` : `<span class="armo-out" data-o="rate"></span>`}
+				${can_manual || manual ? `<input class="form-control input-xs armo-num" type="number" step="any" min="0" data-k="rate" value="${esc(this.material_rate_input_value(m))}" placeholder="${__("Rate")}" aria-label="${__("Material rate")}" ${this.can_edit_material_rate(m) ? "" : "disabled"}>` : `<span class="armo-out" data-o="rate"></span>`}
 				<span class="armo-badge ${badge.cls ? `armo-badge--${badge.cls}` : ""}" data-o="badge" title="${esc(badge.title)}${m.rate_as_of ? " · " + esc(__("as of {0}", [frappe.datetime.str_to_user(m.rate_as_of)])) : ""}">${esc(badge.code)}</span>
-				${can_manual ? `<button class="armo-icon-btn armo-manual-btn ${m.is_manual_rate ? "is-on" : ""}" data-act="manual" title="${m.is_manual_rate ? __("Back to automatic rate") : __("Enter a manual rate")}" aria-label="${__("Toggle manual rate")}">✎</button>` : ""}
+				${can_manual ? `<button type="button" class="armo-icon-btn armo-manual-btn" data-act="rate-auto" title="${__("Restore automatic rate")}" aria-label="${__("Restore automatic rate")}" ${manual && m.item_code ? "" : 'style="display:none"'}>↺</button>` : ""}
 			</td>
 			<td><input class="form-control input-xs armo-num armo-narrow" type="number" step="any" min="0" max="99" data-k="waste_percent" value="${esc(m.waste_percent ?? "")}" aria-label="${__("Waste %")}" ${ro || !this.settings.enable_wastage ? "disabled" : ""}></td>
 			<td class="armo-num"><span class="armo-out" data-o="amount"></span></td>
@@ -1811,6 +1869,10 @@ class ArmoProductEditor {
 						const v = c.get_value();
 						if (!v || v === m.item_code) return;
 						m.item_code = v;
+						// An override belongs to the selected material, not a different item.
+						Object.assign(m, { is_manual_rate: 0, rate: null, rate_source: null, rate_as_of: null, uom: null, _uoms: [] });
+						this.refresh_material_rate_controls(tr, m);
+						this.touch();
 						this.fetch_material(m, null);
 					} },
 			});
@@ -1819,7 +1881,11 @@ class ArmoProductEditor {
 			$(tr).on("change input", "[data-k]", (e) => {
 				const k = e.currentTarget.dataset.k;
 				let v = e.currentTarget.value;
-				if (["qty", "rate", "waste_percent"].includes(k)) v = v === "" ? null : num(v);
+				if (k === "rate") {
+					if (this.edit_material_rate(m, v)) this.refresh_material_rate_controls(tr, m);
+					return;
+				}
+				if (["qty", "waste_percent"].includes(k)) v = v === "" ? null : num(v);
 				if (m[k] === v) return;
 				m[k] = v;
 				if (k === "uom" && e.type === "change") return this.fetch_material(m, v);
@@ -1828,12 +1894,7 @@ class ArmoProductEditor {
 			$(tr).on("click", "[data-act]", (e) => {
 				const act = e.currentTarget.dataset.act;
 				if (act === "rm") this.remove_row("materials", i);
-				if (act === "manual") {
-					m.is_manual_rate = m.is_manual_rate ? 0 : 1;
-					if (!m.is_manual_rate) m.rate_source = null;
-					this.render_materials();
-					this.touch();
-				}
+				if (act === "rate-auto" && this.restore_material_rate(m)) this.refresh_material_rate_controls(tr, m);
 			});
 			this.bind_grid_keys(tr, "materials", i);
 		});
@@ -1882,15 +1943,24 @@ class ArmoProductEditor {
 	}
 
 	fetch_material(m, uom) {
-		armo_call("get_material_defaults", { item_code: m.item_code, company: this.page.doc.company, uom }).then((r) => {
-			if (this._closed || !this.materials.includes(m)) return; // a paste may have replaced this row
+		const seq = (m._defaults_seq = (m._defaults_seq || 0) + 1);
+		const item_code = m.item_code;
+		armo_call("get_material_defaults", { item_code, company: this.page.doc.company, uom }).then((r) => {
+			if (this._closed || !this.materials.includes(m) || seq !== m._defaults_seq || item_code !== m.item_code) return;
 			Object.assign(m, { item_name: r.item_name, stock_uom: r.stock_uom, uom: r.uom, conversion_factor: r.conversion_factor, _uoms: r.uoms });
 			if (!m.description || !uom) m.description = r.description;
 			if (!m.is_manual_rate) Object.assign(m, { rate: r.rate, rate_source: r.rate_source, rate_as_of: r.rate_as_of, _stale: r.stale });
 			if (r.uom_error) ArmoNotify.show(r.uom_error, "error");
 			this.remember_material(m.item_code, r.item_name);
 			this.render_recent();
-			this.render_materials();
+			// A late price lookup should not rebuild the grid while a user is editing a rate.
+			const $row = this.$w.find(`.armo-mat tbody tr[data-i="${this.materials.indexOf(m)}"]`);
+			if ($row.length) {
+				$row.find('[data-k="uom"]').html(this.material_uom_options(m));
+				this.refresh_outputs();
+			} else {
+				this.render_materials();
+			}
 			this.touch();
 		});
 	}
@@ -2237,7 +2307,7 @@ class ArmoProductEditor {
 
 	section_states() {
 		const p = this.p;
-		const missing = this.materials.some((m) => m.item_code && (m.rate_source === "Missing" || (!m.is_manual_rate && !(m.rate > 0))));
+		const missing = this.materials.some((m) => m.item_code && (!(num(m.rate) > 0) || (!num(m.is_manual_rate) && m.rate_source === "Missing")));
 		const basic = !!(p.item_group && html2text(p.description).trim() && num(p.quote_qty) > 0);
 		const missing_svc = this.services.some((v) => v.item_code && (v.rate_source === "Missing" || (!v.is_manual_rate && !(v.rate > 0)) || !v.supplier));
 		const mats = (this.materials.some((m) => m.item_code) || this.services.some((v) => v.item_code)) && !missing && !missing_svc;
@@ -2255,13 +2325,10 @@ class ArmoProductEditor {
 		this.$w.find(".armo-mat tbody tr[data-i]").each((_, tr) => {
 			const m = this.materials[+tr.dataset.i];
 			if (!m) return;
-			const missing = m.item_code && (m.rate_source === "Missing" || (!m.is_manual_rate && !(m.rate > 0)));
+			const missing = this.refresh_material_rate_controls(tr, m);
 			$(tr).find('[data-o="rate"]').html(m.item_code ? (missing ? `<span class="armo-chip armo-chip--error">! ${__("Missing")}</span>` : money(m.rate)) : "—");
-			const b = RATE_BADGE(m.is_manual_rate ? "Manual" : m.rate_source);
-			$(tr).find('[data-o="badge"]').attr("class", `armo-badge ${b.cls ? `armo-badge--${b.cls}` : ""}`).attr("title", `${b.title}${m.rate_as_of ? " · " + __("as of {0}", [frappe.datetime.str_to_user(m.rate_as_of)]) : ""}`).text(m.item_code ? b.code : "");
 			$(tr).find('[data-o="amount"]').html(`${money(m.amount)}${m.waste_amount ? `<div class="armo-muted">+${money(m.waste_amount)} ${__("waste")}</div>` : ""}`);
 			$(tr).find(".armo-cell-sub").text(m.item_name || "").attr("title", m.description || "");
-			$(tr).toggleClass("armo-row--error", !!missing);
 		});
 		this.$w.find(".armo-svc tbody tr[data-i]").each((_, tr) => {
 			const v = this.services[+tr.dataset.i];
