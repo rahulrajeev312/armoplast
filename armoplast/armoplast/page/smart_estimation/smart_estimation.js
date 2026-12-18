@@ -176,6 +176,7 @@ class ArmoEstimationPage {
 		this.busy = false;
 		this.selected = new Set();
 		this.expanded = new Set();
+		this.costing_clipboard = null; // in-memory, scoped to the open estimation
 		this.doc = this.blank_doc();
 		this.$root = $(`<div class="armo"></div>`).appendTo(page.main);
 		this.make_toolbar();
@@ -243,6 +244,7 @@ class ArmoEstimationPage {
 	}
 
 	reset() {
+		this.costing_clipboard = null;
 		this.doc = this.blank_doc();
 		this.ctx = null;
 		this.dirty = false;
@@ -253,6 +255,7 @@ class ArmoEstimationPage {
 	}
 
 	load(name) {
+		this.costing_clipboard = null;
 		this.render_skeleton();
 		return armo_call("get_estimation", { name }).then((doc) => {
 			this.set_doc(doc);
@@ -374,6 +377,7 @@ class ArmoEstimationPage {
 		if (this._silent || this._reverting) return;
 		if (!value || value === this.doc.opportunity) return;
 		const apply = () => this.fetch_context(value).then(() => {
+			this.costing_clipboard = null;
 			this.doc.opportunity = value;
 			ARMO_HEADER_FIELDS.forEach((k) => (this.doc[k] = this.ctx[k]));
 			this.mark_dirty();
@@ -1356,6 +1360,77 @@ class ArmoProductEditor {
 		};
 	}
 
+	// --------------------------------------------------------------- item-to-item costing clipboard
+	copy_costing() {
+		if (this.readonly || this.page.locked) return;
+		// Copy entered row values (and display metadata), never child identities or calculated totals.
+		const pick = (rows, key, fields) => clone(rows.filter((r) => r[key]).map((r) => {
+			const out = {};
+			fields.forEach((f) => { if (r[f] !== undefined) out[f] = r[f]; });
+			return out;
+		}));
+		const materials = pick(this.materials, "item_code", ["item_code", "item_name", "description", "qty", "qty_basis", "uom",
+			"stock_uom", "conversion_factor", "_uoms", "rate", "is_manual_rate", "rate_source", "rate_as_of", "waste_percent", "notes"]);
+		const operations = pick(this.operations, "operation", ["operation", "workstation", "time_value", "time_uom",
+			"time_basis", "hour_rate", "is_manual_rate", "notes"]);
+		if (!materials.length && !operations.length) {
+			return ArmoNotify.show(__("Add at least one raw material or operation before copying."), "warn");
+		}
+		this.page.costing_clipboard = { line_id: this.p.line_id, bom_qty: num(this.p.bom_qty) || 1, materials, operations };
+		this.refresh_costing_clipboard();
+		ArmoNotify.show(__("Copied {0} material(s) and {1} operation(s). Open another product to paste.", [materials.length, operations.length]), "success");
+	}
+
+	refresh_costing_clipboard() {
+		const c = this.page.costing_clipboard;
+		this.$w.find(".armo-paste-costing").prop("disabled", this.readonly || this.page.locked || !c || c.line_id === this.p.line_id);
+		this.$w.find(".armo-costing-clipboard-status").text(c ? __("Copied: {0} material(s), {1} operation(s)", [c.materials.length, c.operations.length]) : "");
+	}
+
+	paste_costing() {
+		const c = this.page.costing_clipboard;
+		if (this.readonly || this.page.locked || !c || c.line_id === this.p.line_id) return;
+
+		const has_manual = [...c.materials, ...c.operations].some((r) => num(r.is_manual_rate));
+		const reset_manual = has_manual && !this.settings.can_override_rates;
+		const has_batch = c.materials.some((r) => (r.qty_basis || "Per Batch") === "Per Batch")
+			|| c.operations.some((r) => (r.time_basis || "Per Batch") === "Per Batch");
+		const dest_batch = num(this.p.bom_qty) || 1;
+		const warnings = [];
+		if (this.materials.some((m) => m.item_code) || this.operations.some((o) => o.operation)) {
+			warnings.push(__("Replace this product's existing raw materials and operations with the copied rows?"));
+		}
+		if (has_batch && c.bom_qty !== dest_batch) {
+			warnings.push(__("Source BOM quantity: {0}; destination: {1}. Per-batch material quantities and operation times will be copied unchanged. Review them for the new batch size.", [c.bom_qty, dest_batch]));
+		}
+		if (reset_manual) {
+			warnings.push(__("You do not have permission to apply new manual rates. Copied manual rates will be replaced with automatic rates."));
+		}
+		const apply = () => {
+			if (this.readonly || this.page.locked || this.page.costing_clipboard !== c) return;
+			const copy_rows = (rows, rate_field) => clone(rows).map((r) => {
+				r.line_id = this.p.line_id;
+				if (reset_manual && num(r.is_manual_rate)) {
+					r.is_manual_rate = 0;
+					delete r[rate_field];
+					delete r.rate_source;
+					delete r.rate_as_of;
+				}
+				return r;
+			});
+			this.materials = copy_rows(c.materials, "rate");
+			this.operations = copy_rows(c.operations, "hour_rate");
+			this._seq = (this._seq || 0) + 1; // ignore any in-flight calculation for the removed rows
+			// Do not modify the product's scope, qty, pricing settings or external services.
+			this.render_materials();
+			this.render_operations();
+			this.touch();
+			ArmoNotify.show(__("Pasted {0} material(s) and {1} operation(s). Review quantities and save the product.", [this.materials.length, this.operations.length]), "success");
+		};
+		if (warnings.length) frappe.confirm(warnings.join(" "), apply);
+		else apply();
+	}
+
 	// --------------------------------------------------------------- layout
 	section(key, n, title, body, extra = "") {
 		return `<section data-sec="${key}" class="armo-esec">
@@ -1428,6 +1503,11 @@ class ArmoProductEditor {
 		$w.html(`
 		<div class="armo-editor">
 			<div class="armo-editor__main">
+				${ro ? "" : `<div class="mb-2">
+					<button type="button" class="btn btn-sm btn-default armo-copy-costing">${__("Copy Materials & Operations")}</button>
+					<button type="button" class="btn btn-sm btn-default armo-paste-costing" disabled>${__("Paste Materials & Operations")}</button>
+					<span class="armo-muted ml-2 armo-costing-clipboard-status" role="status"></span>
+				</div>`}
 				<nav class="armo-editor__nav" aria-label="${__("Sections")}">
 					${[["basic", 1, __("Product")], ["materials", 2, __("Raw Materials")], ["operations", 3, __("Operations")], ["services", 4, __("External Services")], ["pricing", 5, __("Pricing")]]
 						.map(([k, n, t]) => `<a href="#" data-goto="${k}"><span data-navstate="${k}"></span>${n} ${t}</a>`).join("")}
@@ -1441,6 +1521,9 @@ class ArmoProductEditor {
 			<aside class="armo-editor__cost" aria-live="polite"></aside>
 		</div>`);
 		this.$w = $w;
+		$w.find(".armo-copy-costing").on("click", () => this.copy_costing());
+		$w.find(".armo-paste-costing").on("click", () => this.paste_costing());
+		this.refresh_costing_clipboard();
 		$w.find("[data-goto]").on("click", (e) => {
 			e.preventDefault();
 			const key = e.currentTarget.dataset.goto;
