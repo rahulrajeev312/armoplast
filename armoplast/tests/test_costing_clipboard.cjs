@@ -13,17 +13,33 @@ class MockElement {
 		this.parts = new Map();
 		this.handlers = new Map();
 		this.props = {};
+		this.length = 1;
+		this.attributes = {};
 		this[0] = { addEventListener() {} };
 	}
 	find(selector) {
 		if (!this.parts.has(selector)) this.parts.set(selector, new MockElement());
 		return this.parts.get(selector);
 	}
-	on(event, handler) { this.handlers.set(event, handler); return this; }
+	on(events, selector, handler) {
+		if (typeof selector === "function") { handler = selector; selector = ""; }
+		for (const event of events.split(" ")) this.handlers.set(event + (selector ? " " + selector : ""), handler);
+		return this;
+	}
 	trigger(event, ...args) { return this.handlers.get(event)?.(...args); }
+	triggerDelegated(event, selector, ...args) { return this.handlers.get(event + " " + selector)?.(...args); }
+	each(fn) { (this.items || []).forEach((item,i) => fn(i,item)); return this; }
 	prop(name, value) { this.props[name] = value; return this; }
 	html(value) { this.markup = value; return this; }
 	text(value) { this.textContent = value; return this; }
+	attr(name, value) { this.attributes[name] = value; return this; }
+	val(value) {
+		if (arguments.length === 0) return this.inputValue ?? "";
+		this.inputValue = value;
+		return this;
+	}
+	toggle(value) { this.visible = value; return this; }
+	toggleClass(name, value) { this[name] = value; return this; }
 	addClass() { return this; }
 	removeClass() { return this; }
 }
@@ -49,11 +65,18 @@ function fixture() {
 			pages: { "smart-estimation": {} },
 			session: { user: "test@example.com" },
 			utils: { escape_html: String, get_random: () => "new-line-" + ++lineId },
-			ui: { Dialog },
+			datetime: { str_to_user: String },
+			ui: { Dialog, form: {
+				make_control: ({parent, df}) => {
+					const c = {value:"", $input: new MockElement(), set_value(v) { this.value=v; }, get_value() { return this.value; }, change: df.change};
+					parent.control=c;
+					return c;
+				},
+			} },
 			call: (request) => calls.push(request),
 			confirm: (message, apply) => confirms.push({ message, apply }),
 		},
-		$: () => new MockElement(),
+		$: (value) => value instanceof MockElement ? value : new MockElement(),
 		__: (s, args = []) => s.replace(/\{(\d+)\}/g, (_, i) => String(args[i])),
 		window: { addEventListener() {}, removeEventListener() {} },
 		setTimeout: (fn) => { const id = ++timerId; timers.set(id, fn); return id; },
@@ -344,4 +367,178 @@ test("late material and operation defaults for removed rows cannot interfere wit
 	assert.equal(d.renderedM || d.renderedO, false);
 	assert.equal(removedMaterial.rate, undefined);
 	assert.equal(removedOperation.hour_rate, undefined);
+});
+
+test("new product defaults to 25% target margin; saved and configurable margins are not overwritten", () => {
+	const f = fixture();
+	assert.equal(f.editor(null).p.target_margin, 25);
+	assert.equal(f.editor(null).p.pricing_mode, "Target Margin");
+	assert.equal(f.editor(0).p.target_margin, 35);
+	f.page.settings.default_target_margin = 18;
+	assert.equal(f.editor(null).p.target_margin, 18);
+	f.page.settings.default_target_margin = 0;
+	assert.equal(f.editor(null).p.target_margin, 0);
+});
+
+test("automatic material rate renders as an enabled number input without a pen click", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1];
+	const markup = e.mat_row_html(m, 1);
+	assert.match(markup, /data-k="rate" value="10" placeholder="Rate" aria-label="Material rate" >/);
+	assert.doesNotMatch(markup, /✎|data-act="manual"/);
+	assert.match(markup, /data-act="rate-auto"[^>]*style="display:none"/);
+	assert.equal(e.edit_material_rate(m, "10.00"), false);
+	assert.equal(m.is_manual_rate, 0);
+	assert.equal(e.changed, false);
+});
+
+test("direct decimal rate edit turns on manual mode, schedules costing and leaves the user's input intact", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1], row = new MockElement();
+	const field = row.find('input[data-k="rate"]');
+	field.val("0.035");
+	assert.equal(e.edit_material_rate(m, "0.035"), true);
+	e.refresh_material_rate_controls(row, m);
+	assert.equal(m.rate, 0.035);
+	assert.equal(m.is_manual_rate, 1);
+	assert.equal(m.rate_source, "Manual");
+	assert.equal(m.rate_as_of, null);
+	assert.equal(field.val(), "0.035");
+	assert.equal(row.find('[data-o="badge"]').textContent, "MANUAL");
+	assert.equal(row.find('[data-act="rate-auto"]').visible, true);
+	assert.ok(e.changed && f.timers.has(e._t));
+	assert.equal(e.edit_material_rate(m, "0.035"), false);
+});
+
+test("automatic-rate restore clears the override and repopulates the input from server costing", async () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[0], row = new MockElement();
+	const input = row.find('input[data-k="rate"]');
+	input.val("12");
+	assert.equal(e.restore_material_rate(m), true);
+	e.refresh_material_rate_controls(row, m);
+	assert.equal(m.is_manual_rate, 0);
+	assert.equal(m.rate, null);
+	assert.equal(input.val(), "");
+	assert.equal(row.find('[data-act="rate-auto"]').visible, false);
+	const calc = e.recalc(), request = f.calls.shift();
+	const payload = JSON.parse(request.args.payload);
+	assert.equal(payload.materials[0].is_manual_rate, 0);
+	request.callback({message:{
+		products:[{...payload.products[0],selling_rate:100,gp_percent:25,markup_percent_actual:33.33}],
+		materials:payload.materials.map(r=>({...r,rate:20,rate_source:"Price List"})),
+		operations:payload.operations, services:[], messages:{source:[]},
+	}});
+	await calc;
+	e.refresh_material_rate_controls(row, m);
+	assert.equal(m.rate, 20);
+	assert.equal(input.val(), "20");
+	assert.equal(row.find('[data-o="badge"]').textContent, "PL");
+	assert.equal(m.is_manual_rate, 0);
+});
+
+test("blank/missing automatic rates can be entered and zero or cleared manual rates are flagged", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1], row = new MockElement();
+	Object.assign(m, {rate:0, rate_source:"Missing"});
+	assert.equal(e.material_rate_input_value(m), "");
+	assert.equal(e.edit_material_rate(m, ""), false);
+	assert.equal(e.edit_material_rate(m, "not a number"), false);
+	assert.equal(e.edit_material_rate(m, "0"), true);
+	assert.equal(e.refresh_material_rate_controls(row, m), true);
+	assert.equal(e.edit_material_rate(m, "25.75"), true);
+	assert.equal(e.refresh_material_rate_controls(row, m), false);
+	assert.equal(e.edit_material_rate(m, ""), true);
+	assert.equal(m.rate, null);
+	assert.equal(m.is_manual_rate, 1);
+	assert.equal(e.refresh_material_rate_controls(row, m), true);
+	assert.equal(e.edit_material_rate(e.materials[2], "20"), false, "no material selected");
+});
+
+test("restricted users and locked/closed products cannot apply or clear a manual rate", () => {
+	const f = fixture(), e = f.editor(0);
+	e.settings = {can_override_rates:false};
+	assert.match(e.mat_row_html(e.materials[1],1), /<span class="armo-out" data-o="rate">/);
+	assert.doesNotMatch(e.mat_row_html(e.materials[1],1), /data-k="rate"/);
+	assert.match(e.mat_row_html(e.materials[0],0), /data-k="rate"[^>]*disabled/);
+	assert.equal(e.edit_material_rate(e.materials[1], "3"), false);
+	assert.equal(e.restore_material_rate(e.materials[0]), false);
+	e.settings.can_override_rates = true;
+	e._closed = true;
+	assert.equal(e.edit_material_rate(e.materials[1], "3"), false);
+	e._closed = false;
+	f.page.doc.status = "Generated";
+	assert.equal(e.edit_material_rate(e.materials[1], "3"), false);
+	assert.equal(e.restore_material_rate(e.materials[0]), false);
+});
+
+test("a late calculation from before typing cannot overwrite the typed material rate or price preview", async () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1];
+	const calc = e.recalc(), request = f.calls.shift();
+	e.edit_material_rate(m, "45.5");
+	request.callback({message:{products:[{proposed_item_name:"STALE"}],materials:[{line_id:"source",rate:1}],operations:[]}});
+	await calc;
+	assert.notEqual(e.p.proposed_item_name, "STALE");
+	assert.equal(m.rate, 45.5);
+	assert.equal(m.is_manual_rate, 1);
+	assert.equal(m.rate_source, "Manual");
+});
+
+test("out-of-order automatic lookups cannot replace the manually typed rate or newer item defaults", async () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1];
+	e.fetch_material(m, null);
+	e.fetch_material(m, "Nos");
+	assert.equal(f.calls.length, 2);
+	e.edit_material_rate(m, "25");
+	const earlier = f.calls.shift(), newer = f.calls.shift();
+	newer.callback({message:{item_name:"New Name",stock_uom:"Nos",uom:"Nos",rate:50,uoms:["Nos"],rate_source:"Price List"}});
+	earlier.callback({message:{item_name:"Old Name",stock_uom:"Nos",uom:"Nos",rate:12,uoms:["Nos"],rate_source:"Price List"}});
+	await Promise.resolve();
+	await Promise.resolve();
+	assert.equal(m.rate, 25);
+	assert.equal(m.rate_source, "Manual");
+	assert.equal(m.item_name, "New Name");
+});
+
+test("material rate input values refresh automatically without converting an unedited field to manual", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1], row = new MockElement();
+	const input = row.find('input[data-k="rate"]');
+	input.val("10");
+	m.rate = 21.45;
+	m.rate_source = "Price List";
+	e.refresh_material_rate_controls(row, m);
+	assert.equal(input.val(), "21.45");
+	assert.equal(e.edit_material_rate(m, "21.45"), false);
+	assert.equal(m.is_manual_rate, 0);
+	assert.equal(row.find('[data-act="rate-auto"]').visible, false);
+});
+
+test("the actual material-grid input and reset event handlers edit the rate without clicking a pen", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[1], tr = new MockElement();
+	tr.dataset = {i:"1"};
+	e.$w.find(".armo-mat tbody").find("tr[data-i]").items = [tr];
+	Object.getPrototypeOf(e).render_materials.call(e);
+	assert.ok(e.$w.find(".armo-mat tbody").markup.includes('data-k="rate" value="10"'));
+	tr.find('input[data-k="rate"]').val("19.75");
+	tr.triggerDelegated("input", "[data-k]", {currentTarget:{dataset:{k:"rate"},value:"19.75"},type:"input"});
+	assert.equal(m.rate,19.75);
+	assert.equal(m.is_manual_rate,1);
+	assert.equal(tr.find('[data-o="badge"]').textContent,"MANUAL");
+	assert.equal(tr.find('[data-act="rate-auto"]').visible,true);
+	tr.triggerDelegated("click","[data-act]",{currentTarget:{dataset:{act:"rate-auto"}}});
+	assert.equal(m.is_manual_rate,0);
+	assert.equal(m.rate,null);
+	assert.equal(tr.find('input[data-k="rate"]').val(),"");
+});
+
+test("choosing a different item clears a prior manual override instead of applying its price to the new item", () => {
+	const f = fixture(), e = f.editor(0), m = e.materials[0], tr = new MockElement();
+	tr.dataset = {i:"0"};
+	e.$w.find(".armo-mat tbody").find("tr[data-i]").items = [tr];
+	Object.getPrototypeOf(e).render_materials.call(e);
+	const ctrl=tr.find('[data-c="item_code"]').control;
+	ctrl.set_value("OTHER-MATERIAL");
+	ctrl.change();
+	assert.equal(m.item_code,"OTHER-MATERIAL");
+	assert.equal(m.is_manual_rate,0);
+	assert.equal(m.rate,null);
+	assert.equal(f.calls.length,1);
+	assert.match(f.calls[0].method,/get_material_defaults$/);
+	assert.equal(f.calls[0].args.item_code,"OTHER-MATERIAL");
 });
