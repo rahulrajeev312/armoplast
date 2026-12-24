@@ -336,6 +336,7 @@ def _fill_quotation(q, doc, settings, warnings):
 	q.conversion_rate = 1
 	q.ignore_pricing_rule = 1  # the estimator's explicit price must not be re-priced silently
 	q.transaction_date = nowdate()
+	q.set("payment_schedule", [])
 	q.selling_price_list = doc.selling_price_list or q.selling_price_list
 	valid_till = doc.valid_till
 	if not valid_till or str(valid_till) < nowdate():
@@ -354,6 +355,7 @@ def _fill_quotation(q, doc, settings, warnings):
 			len(manual), ", ".join(r.get("item_code") for r in manual)))
 	q.run_method("set_missing_values")
 	q.run_method("calculate_taxes_and_totals")
+	q.run_method("set_payment_schedule")
 	_normalize_created_user(q, warnings)
 
 
