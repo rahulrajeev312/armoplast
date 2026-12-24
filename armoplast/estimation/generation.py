@@ -417,6 +417,18 @@ def create_quotation(doc, settings, qplan=None, warnings=None):
 		q.armo_submitted_on = None  # copy_doc keeps no_copy fields; the amendment is submitted afresh
 		q.docstatus = 0
 		q.status = "Draft"
+		if q.meta.has_field("workflow_state"):
+			wf_name = frappe.db.get_value("Workflow", {"document_type": "Quotation", "is_active": 1}, "name")
+			q.workflow_state = (
+				frappe.db.get_value(
+					"Workflow Document State",
+					{"parent": wf_name, "doc_status": "0"},
+					"state",
+					order_by="idx asc",
+				)
+				if wf_name
+				else None
+			)
 		_fill_quotation(q, doc, settings, warnings)
 		q.insert()
 	else:
