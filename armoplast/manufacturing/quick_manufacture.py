@@ -1,0 +1,448 @@
+"""Single-entry Complete Manufacturing for Armoplast Work Orders.
+
+Completes open Job Cards (total workstation/batch time; employees optional) and posts
+a single Manufacture Stock Entry (supporting both Direct Stores -> Finished Goods with
+skip_transfer=1 and WIP transfer mode with skip_transfer=0), while letting operators
+increase, decrease, or add raw material quantities freely.
+"""
+
+import json
+from collections import defaultdict
+
+import frappe
+from frappe import _
+from frappe.utils import add_to_date, cint, flt, get_datetime, get_time, getdate, now_datetime
+
+from armoplast.manufacturing import quick_job_cards as qjc
+
+
+def _default_warehouse(company, preferred, names):
+	if preferred:
+		return preferred
+	for n in names:
+		wh = frappe.db.get_value(
+			"Warehouse",
+			{"company": company, "warehouse_name": n, "is_group": 0, "disabled": 0},
+			"name",
+		)
+		if wh:
+			return wh
+	return frappe.db.get_value("Warehouse", {"company": company, "is_group": 0, "disabled": 0}, "name")
+
+
+@frappe.whitelist()
+def get_manufacture_entry(work_order):
+	"""Return Work Order details, workstation time groups, and editable raw materials."""
+	frappe.has_permission("Work Order", "read", work_order, throw=True)
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("read")
+	if wo.docstatus == 2 or wo.status in ("Completed", "Stopped", "Closed", "Cancelled"):
+		frappe.throw(_("Work Order {0} is already {1}.").format(wo.name, wo.status))
+
+	remaining_qty = max(flt(wo.qty) - flt(wo.produced_qty), 0.0)
+	ratio = (remaining_qty / flt(wo.qty)) if flt(wo.qty) > 0 else 1.0
+
+	default_stores = _default_warehouse(
+		wo.company,
+		wo.source_warehouse,
+		("Stores", "Raw Material"),
+	)
+	default_fg = _default_warehouse(
+		wo.company,
+		wo.fg_warehouse or frappe.db.get_single_value("Manufacturing Settings", "default_fg_warehouse"),
+		("Finished Goods", "Stores"),
+	)
+	default_wip = qjc._fallback_wip(wo.name, wo.company) or default_stores
+
+	# Workstations / Job Cards
+	workstations = []
+	open_cards = []
+	if wo.docstatus == 1:
+		jc_data = qjc.get_quick_entry(wo.name)
+		open_cards = jc_data["cards"]
+		workstations = jc_data["workstations"]
+	else:
+		by_ws = {}
+		for op in wo.get("operations") or []:
+			ws_name = op.workstation or ""
+			g = by_ws.setdefault(
+				ws_name,
+				{
+					"workstation": ws_name,
+					"cards": [],
+					"planned_minutes": 0.0,
+					"hour_rate": flt(frappe.get_cached_value("Workstation", ws_name, "hour_rate")) if ws_name else 0.0,
+				},
+			)
+			planned = flt(op.time_in_mins) * ratio
+			g["planned_minutes"] += planned
+			g["cards"].append({"name": op.name, "operation": op.operation, "planned_minutes": planned, "remaining_qty": remaining_qty})
+		workstations = list(by_ws.values())
+
+	# Raw materials (scaled to remaining qty, plus current Bin stock)
+	mat_rows = []
+	raw_items = wo.get("required_items") or []
+	item_codes = list({r.item_code for r in raw_items if r.item_code})
+	wh_set = list({r.source_warehouse or default_stores for r in raw_items if (r.source_warehouse or default_stores)})
+	bin_qty = {}
+	if item_codes and wh_set:
+		for b in frappe.get_all(
+			"Bin",
+			filters={"item_code": ("in", item_codes), "warehouse": ("in", wh_set)},
+			fields=["item_code", "warehouse", "actual_qty"],
+			page_length=0,
+		):
+			bin_qty[(b.item_code, b.warehouse)] = flt(b.actual_qty)
+
+	item_uoms = (
+		dict(frappe.get_all("Item", filters={"name": ("in", item_codes)}, fields=["name", "stock_uom"], as_list=True))
+		if item_codes
+		else {}
+	)
+
+	for r in raw_items:
+		src_wh = r.source_warehouse or default_stores or ""
+		bom_rem = max(flt(r.required_qty) - flt(r.consumed_qty), 0.0)
+		suggested = round(flt(r.required_qty) * ratio, 6) if flt(wo.produced_qty) == 0 else bom_rem
+		mat_rows.append(
+			{
+				"item_code": r.item_code,
+				"item_name": r.item_name or r.item_code,
+				"stock_uom": item_uoms.get(r.item_code) or "Nos",
+				"required_qty": flt(r.required_qty),
+				"transferred_qty": flt(r.transferred_qty),
+				"consumed_qty": flt(r.consumed_qty),
+				"qty": suggested,
+				"source_warehouse": src_wh,
+				"available_qty": flt(bin_qty.get((r.item_code, src_wh))),
+			}
+		)
+
+	return {
+		"work_order": {
+			"name": wo.name,
+			"production_item": wo.production_item,
+			"item_name": wo.item_name or wo.production_item,
+			"qty": flt(wo.qty),
+			"produced_qty": flt(wo.produced_qty),
+			"remaining_qty": remaining_qty,
+			"stock_uom": wo.stock_uom,
+			"company": wo.company,
+			"docstatus": wo.docstatus,
+			"status": wo.status,
+			"skip_transfer": cint(wo.skip_transfer),
+			"bom_no": wo.bom_no,
+			"sales_order": wo.sales_order or "",
+			"source_warehouse": default_stores or "",
+			"wip_warehouse": default_wip or "",
+			"fg_warehouse": default_fg or "",
+		},
+		"workstations": workstations,
+		"open_cards_count": len(open_cards),
+		"materials": mat_rows,
+		"now": now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
+	}
+
+
+def _safe_jc_finished_at(workstations, target_end, total_needed_mins, exclude_wo):
+	"""Step back before conflicting Job Card actual or scheduled windows so batch completion never fails on overlap."""
+	ws_list = list({w for w in workstations if w})
+	cursor = get_datetime(target_end)
+	if not ws_list:
+		return cursor
+
+	horizon = add_to_date(cursor, days=2)
+	busy = frappe.db.sql(
+		"""
+		SELECT l.from_time, l.to_time
+		FROM `tabJob Card Time Log` l
+		JOIN `tabJob Card` j ON j.name = l.parent
+		WHERE j.docstatus < 2 AND j.work_order != %(wo)s AND j.workstation IN %(ws)s
+		  AND l.from_time IS NOT NULL AND l.to_time IS NOT NULL AND l.from_time <= %(horizon)s
+		UNION ALL
+		SELECT s.from_time, s.to_time
+		FROM `tabJob Card Scheduled Time` s
+		JOIN `tabJob Card` j ON j.name = s.parent
+		WHERE j.docstatus = 0 AND IFNULL(j.total_time_in_mins, 0) = 0
+		  AND j.work_order != %(wo)s AND j.workstation IN %(ws)s
+		  AND s.from_time IS NOT NULL AND s.to_time IS NOT NULL AND s.from_time <= %(horizon)s
+		""",
+		{"wo": exclude_wo, "ws": ws_list, "horizon": horizon},
+		as_dict=True,
+	)
+	if not busy:
+		return cursor
+
+	intervals = sorted(
+		((get_datetime(b.from_time), get_datetime(b.to_time)) for b in busy),
+		key=lambda x: x[1],
+		reverse=True,
+	)
+	span_mins = max(flt(total_needed_mins), 1.0)
+	for _ in range(len(intervals) + 2):
+		window_start = add_to_date(cursor, minutes=-span_mins)
+		conflict = next((iv for iv in intervals if iv[0] < cursor and iv[1] > window_start), None)
+		if not conflict:
+			break
+		cursor = conflict[0]
+	return cursor
+
+
+@frappe.whitelist(methods=["POST"])
+def complete_manufacturing(work_order, payload):
+	"""Atomically submit Job Cards (optional time/employees) and post Manufacture Stock Entry."""
+	frappe.has_permission("Work Order", "write", work_order, throw=True)
+	frappe.has_permission("Stock Entry", "create", throw=True)
+	frappe.has_permission("Stock Entry", "submit", throw=True)
+
+	data = frappe._dict(json.loads(payload) if isinstance(payload, str) else payload)
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("write")
+	if wo.docstatus == 2 or wo.status in ("Completed", "Stopped", "Closed", "Cancelled"):
+		frappe.throw(_("Work Order {0} cannot be manufactured in status {1}.").format(wo.name, wo.status))
+
+	produced_qty = flt(data.get("produced_qty"))
+	if produced_qty <= 0:
+		frappe.throw(_("Produced Quantity must be greater than zero."))
+
+	finished_at = get_datetime(data.get("finished_at") or now_datetime())
+	fg_warehouse = data.get("fg_warehouse") or _default_warehouse(
+		wo.company,
+		wo.fg_warehouse or frappe.db.get_single_value("Manufacturing Settings", "default_fg_warehouse"),
+		("Finished Goods", "Stores"),
+	)
+	if not fg_warehouse:
+		frappe.throw(_("Select a Finished Goods warehouse."))
+
+	materials = [frappe._dict(m) for m in (data.get("materials") or []) if m.get("item_code") and flt(m.get("qty")) > 0]
+	default_stores = _default_warehouse(wo.company, wo.source_warehouse, ("Stores", "Raw Material"))
+
+	sp = "armo_mfg_" + frappe.generate_hash(length=8)
+	frappe.db.savepoint(sp)
+	try:
+		# 1. Submit Work Order if still Draft (creates Job Cards if BOM has operations)
+		if wo.docstatus == 0:
+			frappe.has_permission("Work Order", "submit", wo.name, throw=True)
+			if "skip_transfer" in data and data.get("skip_transfer") is not None:
+				wo.skip_transfer = cint(data.get("skip_transfer"))
+			if fg_warehouse and not wo.fg_warehouse:
+				wo.fg_warehouse = fg_warehouse
+			if default_stores and not wo.source_warehouse:
+				wo.source_warehouse = default_stores
+			if not wo.skip_transfer and not wo.wip_warehouse:
+				wo.wip_warehouse = qjc._fallback_wip(wo.name, wo.company)
+			wo.save()
+			wo.submit()
+			wo.reload()
+
+		transfer_entry_name = None
+		# 2. If WIP mode (skip_transfer == 0), transfer the needed raw material quantities into WIP first
+		if not cint(wo.skip_transfer) and materials:
+			wip_wh = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company)
+			if not wip_wh:
+				frappe.throw(_("A Work In Progress warehouse is required when Skip Transfer is disabled."))
+
+			# Calculate net remaining transferred qty already sitting in WIP for this Work Order
+			already_transferred = defaultdict(float)
+			for r in wo.get("required_items") or []:
+				already_transferred[r.item_code] += max(flt(r.transferred_qty) - flt(r.consumed_qty), 0.0)
+
+			transfer_rows = []
+			for m in materials:
+				src_wh = m.get("source_warehouse") or default_stores
+				if not src_wh:
+					frappe.throw(_("Select a source warehouse for {0}.").format(m.item_code))
+				if src_wh == wip_wh:
+					continue
+				used_from_wip = min(already_transferred[m.item_code], flt(m.qty))
+				already_transferred[m.item_code] -= used_from_wip
+				to_move = flt(m.qty) - used_from_wip
+				if to_move > 0:
+					item_stock_uom = frappe.get_cached_value("Item", m.item_code, "stock_uom")
+					transfer_rows.append(
+						{
+							"item_code": m.item_code,
+							"qty": to_move,
+							"s_warehouse": src_wh,
+							"t_warehouse": wip_wh,
+							"uom": m.get("uom") or item_stock_uom,
+							"stock_uom": item_stock_uom,
+							"conversion_factor": flt(m.get("conversion_factor") or 1),
+						}
+					)
+			if transfer_rows:
+				te = frappe.new_doc("Stock Entry")
+				te.purpose = "Material Transfer for Manufacture"
+				te.set_stock_entry_type()
+				te.company = wo.company
+				te.work_order = wo.name
+				te.from_bom = 1
+				te.bom_no = wo.bom_no
+				te.fg_completed_qty = produced_qty
+				te.posting_date = getdate(finished_at)
+				te.posting_time = get_time(finished_at)
+				te.set_posting_time = 1
+				for tr in transfer_rows:
+					te.append("items", tr)
+				te.set_missing_values()
+				te.insert()
+				te.submit()
+				transfer_entry_name = te.name
+				wo.reload()
+
+		# 3. Fill & submit open Job Cards (reuses quick_job_cards; employees remain optional)
+		jc_submitted = 0
+		open_cards = qjc._open_cards(wo.name)
+		if open_cards:
+			ws_payload = []
+			input_ws = { (w.get("workstation") or ""): w for w in (data.get("workstations") or []) }
+			by_ws = defaultdict(list)
+			for c in open_cards:
+				by_ws[c.workstation or ""].append(c)
+
+			for ws_name, cards in by_ws.items():
+				inp = input_ws.get(ws_name) or {}
+				mins = flt(inp.get("total_minutes"))
+				if mins <= 0 and not all(c.has_time for c in cards):
+					# Fall back to planned minutes scaled for produced_qty if user entered zero/omitted
+					ratio = (produced_qty / flt(wo.qty)) if flt(wo.qty) > 0 else 1.0
+					mins = sum(flt(c.planned_minutes) * ratio for c in cards)
+					if mins <= 0:
+						mins = float(len(cards))  # minimal 1 min/card fallback when BOM operation has 0 planned time
+				ws_payload.append(
+					{
+						"workstation": ws_name,
+						"total_minutes": mins,
+						"employees": inp.get("employees") or [],
+						"completed_qty": produced_qty,
+						"overrides": inp.get("overrides") or {},
+						"skip": 0,
+					}
+				)
+
+			total_needed = sum(flt(w["total_minutes"]) for w in ws_payload)
+			jc_finished_at = _safe_jc_finished_at(
+				[w["workstation"] for w in ws_payload],
+				finished_at,
+				total_needed,
+				wo.name,
+			)
+			jc_res = qjc.apply_quick_entry(
+				wo.name,
+				{
+					"finished_at": str(jc_finished_at),
+					"submit": 1,
+					"workstations": ws_payload,
+				},
+			)
+			if jc_res.get("failed"):
+				errors = "; ".join(
+					f"{r['job_card']}: {r['message']}" for r in jc_res.get("results") or [] if r.get("status") == "Failed"
+				)
+				frappe.throw(_("Could not submit Job Cards: {0}").format(errors))
+			jc_submitted = jc_res.get("submitted") or 0
+			wo.reload()
+
+		# 4. Build & submit single Manufacture Stock Entry with user's exact actual materials
+		se = frappe.new_doc("Stock Entry")
+		se.purpose = "Manufacture"
+		se.set_stock_entry_type()
+		se.company = wo.company
+		se.work_order = wo.name
+		se.from_bom = 1
+		se.use_multi_level_bom = wo.use_multi_level_bom
+		se.bom_no = wo.bom_no
+		se.fg_completed_qty = produced_qty
+		se.to_warehouse = fg_warehouse
+		se.posting_date = getdate(finished_at)
+		se.posting_time = get_time(finished_at)
+		se.set_posting_time = 1
+		se.get_items()
+
+		# Preserve finished goods & scrap rows generated by ERPNext, replace raw material rows with actuals
+		kept_items = []
+		for d in se.items:
+			if d.is_finished_item or d.is_scrap_item:
+				row = d.as_dict()
+				for k in (
+					"name",
+					"idx",
+					"owner",
+					"creation",
+					"modified",
+					"modified_by",
+					"parent",
+					"parenttype",
+					"parentfield",
+					"docstatus",
+				):
+					row.pop(k, None)
+				kept_items.append(row)
+
+		if not any(r.get("is_finished_item") for r in kept_items):
+			fg_uom = frappe.get_cached_value("Item", wo.production_item, "stock_uom") or wo.stock_uom
+			kept_items.append(
+				{
+					"item_code": wo.production_item,
+					"qty": produced_qty,
+					"t_warehouse": fg_warehouse,
+					"s_warehouse": None,
+					"uom": fg_uom,
+					"stock_uom": fg_uom,
+					"conversion_factor": 1,
+					"is_finished_item": 1,
+					"bom_no": wo.bom_no,
+				}
+			)
+
+		se.set("items", [])
+
+		wip_or_default = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company) or default_stores
+		for m in materials:
+			src_wh = (
+				(m.get("source_warehouse") or default_stores)
+				if cint(wo.skip_transfer)
+				else wip_or_default
+			)
+			if not src_wh:
+				frappe.throw(_("Select a source warehouse for {0}.").format(m.item_code))
+			se.append(
+				"items",
+				{
+					"item_code": m.item_code,
+					"qty": flt(m.qty),
+					"s_warehouse": src_wh,
+					"t_warehouse": None,
+					"uom": m.get("uom") or frappe.get_cached_value("Item", m.item_code, "stock_uom"),
+					"stock_uom": frappe.get_cached_value("Item", m.item_code, "stock_uom"),
+					"conversion_factor": flt(m.get("conversion_factor") or 1),
+				},
+			)
+
+		for row in kept_items:
+			if row.get("is_finished_item"):
+				row["s_warehouse"] = None
+				row["t_warehouse"] = fg_warehouse
+				row["qty"] = produced_qty
+				row["transfer_qty"] = flt(produced_qty) * flt(row.get("conversion_factor") or 1)
+				row["is_finished_item"] = 1
+			se.append("items", row)
+
+		se.set_missing_values()
+		se.calculate_rate_and_amount()
+		se.insert()
+		se.submit()
+
+		wo.reload()
+		return {
+			"work_order": wo.name,
+			"work_order_status": wo.status,
+			"produced_qty": flt(wo.produced_qty),
+			"qty": flt(wo.qty),
+			"stock_entry": se.name,
+			"transfer_entry": transfer_entry_name,
+			"job_cards_submitted": jc_submitted,
+		}
+	except Exception:
+		frappe.db.rollback(save_point=sp)
+		raise

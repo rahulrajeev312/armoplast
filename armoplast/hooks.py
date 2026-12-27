@@ -14,6 +14,7 @@ after_migrate = "armoplast.setup.install.after_migrate"
 # The standard SO "Work Order" dialog prefills get_default_bom(); estimation rows prefill the quoted BOM
 override_whitelisted_methods = {
 	"erpnext.selling.doctype.sales_order.sales_order.get_work_order_items": "armoplast.overrides.sales_order.get_work_order_items",
+	"erpnext.selling.doctype.sales_order.sales_order.make_work_orders": "armoplast.overrides.sales_order.make_work_orders",
 }
 
 doc_events = {
@@ -35,8 +36,8 @@ doc_events = {
 doctype_js = {
 	"Opportunity": "public/js/opportunity.js",
 	"Quotation": "public/js/source_banner_quotation.js",
-	"Sales Order": "public/js/sales_order_services.js",
-	"Work Order": "public/js/work_order_quick_jobcards.js",
+	"Sales Order": ["public/js/sales_order_services.js", "public/js/sales_order_work_order.js"],
+	"Work Order": ["public/js/work_order_quick_jobcards.js", "public/js/work_order_quick_manufacture.js"],
 	"Job Card": "public/js/work_order_quick_jobcards.js",
 	"Item": "public/js/source_banner_item.js",
 	"BOM": "public/js/source_banner_bom.js",
