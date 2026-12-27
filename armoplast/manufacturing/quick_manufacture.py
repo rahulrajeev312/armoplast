@@ -146,6 +146,14 @@ def get_manufacture_entry(work_order):
 	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
 	timeline = procurement.build_production_timeline(wo, mat_rows, material_requests, stock_entries, so_delivery_date)
 
+	raw_draft = wo.get("armo_production_draft")
+	draft_data = None
+	if raw_draft and not is_closed:
+		try:
+			draft_data = json.loads(raw_draft)
+		except Exception:
+			draft_data = None
+
 	return {
 		"work_order": {
 			"name": wo.name,
@@ -179,8 +187,64 @@ def get_manufacture_entry(work_order):
 		"material_requests": material_requests,
 		"stock_entries": stock_entries,
 		"timeline": timeline,
+		"draft": draft_data,
 		"now": now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_production_draft(work_order, payload):
+	"""Auto-save / save operator's in-progress quantities, extra materials, and time entries on Work Order."""
+	frappe.has_permission("Work Order", "write", work_order, throw=True)
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("write")
+	if wo.docstatus == 2 or wo.status in ("Completed", "Stopped", "Closed", "Cancelled"):
+		frappe.throw(_("Work Order {0} cannot be edited in status {1}.").format(wo.name, wo.status))
+
+	data = json.loads(payload) if isinstance(payload, str) else (payload or {})
+	saved_at = now_datetime().strftime("%Y-%m-%d %H:%M:%S")
+	clean = {
+		"produced_qty": flt(data.get("produced_qty")),
+		"fg_warehouse": data.get("fg_warehouse") or "",
+		"finished_at": data.get("finished_at") or "",
+		"skip_transfer": cint(data.get("skip_transfer")),
+		"time_entry_mode": data.get("time_entry_mode") or "Total Batch Time (mins)",
+		"employees": [e for e in (data.get("employees") or []) if e],
+		"workstations": [
+			{
+				"workstation": w.get("workstation") or "",
+				"entered_minutes": flt(w.get("entered_minutes")),
+				"skip": cint(w.get("skip")),
+			}
+			for w in (data.get("workstations") or [])
+		],
+		"materials": [
+			{
+				"item_code": m.get("item_code"),
+				"item_name": m.get("item_name") or m.get("item_code"),
+				"stock_uom": m.get("stock_uom") or "Nos",
+				"required_qty": flt(m.get("required_qty")),
+				"qty": flt(m.get("qty")),
+				"base_qty": flt(m.get("base_qty")),
+				"source_warehouse": m.get("source_warehouse") or "",
+				"is_extra": bool(m.get("is_extra")),
+				"edited": bool(m.get("edited")),
+				"selected": bool(m.get("selected")),
+			}
+			for m in (data.get("materials") or [])
+			if m and m.get("item_code")
+		],
+		"saved_at": saved_at,
+		"saved_by": frappe.session.user,
+	}
+	frappe.db.set_value(
+		"Work Order",
+		wo.name,
+		"armo_production_draft",
+		json.dumps(clean),
+		update_modified=False,
+	)
+	return {"saved_at": saved_at, "saved_by": frappe.session.user}
 
 
 @frappe.whitelist()
@@ -254,13 +318,15 @@ def get_live_production_snapshot(work_order, items_warehouses=None):
 
 	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
 	timeline = procurement.build_production_timeline(wo, stock_rows, material_requests, stock_entries, so_del)
+	is_closed = wo.docstatus == 2 or wo.status in ("Completed", "Stopped", "Closed", "Cancelled")
+
 	return {
 		"work_order": {
 			"status": wo.status,
 			"docstatus": wo.docstatus,
 			"produced_qty": flt(wo.produced_qty),
 			"remaining_qty": max(flt(wo.qty) - flt(wo.produced_qty), 0.0),
-			"is_closed": 1 if wo.status in ("Completed", "Stopped", "Closed", "Cancelled") else 0,
+			"is_closed": 1 if is_closed else 0,
 		},
 		"stock": stock_rows,
 		"material_requests": material_requests,
@@ -602,6 +668,10 @@ def complete_manufacturing(work_order, payload):
 		se.calculate_rate_and_amount()
 		se.insert()
 		se.submit()
+
+		# Clear saved in-progress draft once this batch has been posted
+		if frappe.db.has_column("Work Order", "armo_production_draft"):
+			frappe.db.set_value("Work Order", wo.name, "armo_production_draft", None, update_modified=False)
 
 		wo.reload()
 		return {

@@ -77,11 +77,19 @@ def custom_field_definitions():
 		"Sales Order": [
 			{"fieldname": "armo_source_estimation", "fieldtype": "Link", "options": "Armoplast Estimation", "label": "Source Estimation",
 				"insert_after": "order_type", **_ro()},
+			{"fieldname": "armo_wo_status", "fieldtype": "Select", "label": "Work Order Status",
+				"options": "\nWork Order Not Created\nPartially Created\nWork Order Created",
+				"default": "Work Order Not Created", "in_standard_filter": 1, "in_list_view": 1,
+				"insert_after": "armo_source_estimation", **_ro(no_copy=1)},
 		],
 		"Sales Order Item": [
 			{"fieldname": "armo_section", "fieldtype": "Section Break", "label": "Armoplast", "collapsible": 1, "insert_after": _last_field("Sales Order Item")},
 			{"fieldname": "armo_line_id", "fieldtype": "Data", "label": "Estimate Line ID", "insert_after": "armo_section", **_ro()},
 			{"fieldname": "armo_bom_no", "fieldtype": "Link", "options": "BOM", "label": "Estimated BOM (locked)", "insert_after": "armo_line_id", **_ro()},
+		],
+		"Work Order": [
+			{"fieldname": "armo_production_draft", "fieldtype": "Long Text", "label": "Armoplast Production Draft",
+				"hidden": 1, "insert_after": _last_field("Work Order"), **_ro(no_copy=1)},
 		],
 	}
 
@@ -155,6 +163,9 @@ def remove_obsolete_fields():
 	# the page moved to /app/smart-estimation (the old slug collided with the Armoplast Estimation list route)
 	if frappe.db.exists("Page", "armoplast-estimation"):
 		frappe.delete_doc("Page", "armoplast-estimation", ignore_permissions=True, force=True)
+	# Report name with '&' broke Frappe's Python module scrub (now 'Work Order Costing and Variance')
+	if frappe.db.exists("Report", "Work Order Costing & Variance"):
+		frappe.delete_doc("Report", "Work Order Costing & Variance", ignore_permissions=True, force=True)
 
 
 def ensure_series():
@@ -171,6 +182,9 @@ def after_migrate():
 	create_custom_fields(custom_field_definitions(), update=True)
 	ensure_settings_defaults()
 	ensure_series()
+	from armoplast.overrides.sales_order import backfill_sales_order_wo_status
+
+	backfill_sales_order_wo_status()
 	from armoplast.estimation.flow import ensure_flow_block
 
 	ensure_flow_block()

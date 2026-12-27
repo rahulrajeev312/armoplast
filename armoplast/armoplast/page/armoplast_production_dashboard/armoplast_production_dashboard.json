@@ -1,0 +1,42 @@
+{
+ "content": null,
+ "creation": "2026-12-27 20:45:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "chart",
+ "idx": 0,
+ "modified": "2026-12-27 20:45:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "armoplast-production-dashboard",
+ "owner": "Administrator",
+ "page_name": "armoplast-production-dashboard",
+ "roles": [
+  {
+   "role": "Manufacturing User"
+  },
+  {
+   "role": "Manufacturing Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Armoplast Estimator"
+  },
+  {
+   "role": "Armoplast Estimation Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Armoplast Production Dashboard"
+}

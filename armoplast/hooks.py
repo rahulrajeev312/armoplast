@@ -25,11 +25,21 @@ doc_events = {
 		"before_validate": "armoplast.estimation.requirements.opportunity_before_validate",
 	},
 	"Sales Order": {
-		"before_validate": "armoplast.estimation.manufacturing.pin_sales_order_boms",
-		"on_submit": "armoplast.estimation.purchasing.on_sales_order_submit",
+		"before_validate": [
+			"armoplast.estimation.manufacturing.pin_sales_order_boms",
+			"armoplast.overrides.sales_order.sync_sales_order_wo_status",
+		],
+		"on_submit": [
+			"armoplast.estimation.purchasing.on_sales_order_submit",
+			"armoplast.overrides.sales_order.sync_sales_order_wo_status",
+		],
 	},
 	"Work Order": {
 		"validate": "armoplast.estimation.manufacturing.validate_work_order_bom",
+		"after_insert": "armoplast.overrides.sales_order.sync_sales_order_wo_status",
+		"on_submit": "armoplast.overrides.sales_order.sync_sales_order_wo_status",
+		"on_cancel": "armoplast.overrides.sales_order.sync_sales_order_wo_status",
+		"on_trash": "armoplast.overrides.sales_order.sync_sales_order_wo_status",
 	},
 	"Material Request": {
 		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",

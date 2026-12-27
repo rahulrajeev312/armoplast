@@ -3,10 +3,12 @@ import json
 import frappe
 from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
 from erpnext.selling.doctype.quotation.quotation import make_sales_order
+from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
 from erpnext.stock.doctype.material_request.material_request import make_purchase_order
-from frappe.utils import add_days, add_to_date, get_time, getdate, now_datetime, today
+from frappe.utils import add_days, add_to_date, flt, get_time, getdate, now_datetime, today
 
-from armoplast.manufacturing import procurement, quick_manufacture, schedule
+from armoplast.armoplast.report.work_order_costing_and_variance import work_order_costing_and_variance as wocv
+from armoplast.manufacturing import dashboard, procurement, quick_manufacture, schedule
 from armoplast.overrides.sales_order import get_work_order_items, make_work_orders
 from armoplast.tests.test_estimation import ArmoplastTestBase
 
@@ -395,5 +397,237 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		)
 		self.assertEqual(out2["produced_qty"], 5.0)
 		self.assertEqual(out2["work_order_status"], "Completed")
+
+	def test_07_production_draft_autosave_restore_and_clear(self):
+		so = self._create_sales_order(qty=4, delivery_offset=5)
+		stores, _wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 09:00:00",
+				"planned_end_date": f"{add_days(today(), 1)} 17:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self._stock_items(stores, {m["item_code"]: max(float(m["qty"]) * 2, 10) for m in ctx["materials"]})
+
+		ws_draft = [
+			{
+				"workstation": ws["workstation"],
+				"total_minutes": 35,
+				"employees": [],
+			}
+			for ws in ctx["workstations"]
+		]
+		mats_draft = [
+			{
+				"item_code": m["item_code"],
+				"qty": round(float(m["qty"]) * 0.5 + 1.25, 3),
+				"source_warehouse": stores,
+			}
+			for m in ctx["materials"]
+		]
+		draft_res = quick_manufacture.save_production_draft(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 2,
+					"fg_warehouse": fg,
+					"skip_transfer": 1,
+					"time_entry_mode": "workstation",
+					"workstations": ws_draft,
+					"materials": mats_draft,
+				}
+			),
+		)
+		self.assertTrue(draft_res.get("saved_at"))
+
+		reloaded = quick_manufacture.get_manufacture_entry(wo_name)
+		self.assertIsNotNone(reloaded.get("draft"))
+		self.assertEqual(flt(reloaded["draft"]["produced_qty"]), 2.0)
+		self.assertEqual(len(reloaded["draft"]["materials"]), len(mats_draft))
+
+		snap = quick_manufacture.get_live_production_snapshot(wo_name)
+		self.assertIn("stock", snap)
+		self.assertEqual(snap["work_order"]["is_closed"], 0)
+
+		quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 4,
+					"finished_at": str(add_to_date(now_datetime(), minutes=-1)),
+					"fg_warehouse": fg,
+					"skip_transfer": 1,
+					"workstations": ws_draft,
+					"materials": [
+						{"item_code": m["item_code"], "qty": float(m["qty"]), "source_warehouse": stores}
+						for m in ctx["materials"]
+					],
+				}
+			),
+		)
+		after_complete = quick_manufacture.get_manufacture_entry(wo_name)
+		self.assertIsNone(after_complete.get("draft"))
+
+	def test_08_work_order_costing_and_variance_both_views(self):
+		so = self._create_sales_order(qty=3, delivery_offset=4)
+		stores, _wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 08:00:00",
+				"planned_end_date": f"{add_days(today(), 1)} 18:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self._stock_items(stores, {m["item_code"]: max(float(m["qty"]) * 3, 25) for m in ctx["materials"]})
+
+		mats_over = [
+			{
+				"item_code": m["item_code"],
+				"qty": round(float(m["qty"]) + (2.0 if idx == 0 else 0.0), 3),
+				"source_warehouse": stores,
+			}
+			for idx, m in enumerate(ctx["materials"])
+		]
+		ws_payload = [
+			{"workstation": ws["workstation"], "total_minutes": float(ws.get("planned_mins") or 10) + 15, "employees": []}
+			for ws in ctx["workstations"]
+		]
+		quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 3,
+					"finished_at": str(add_to_date(now_datetime(), minutes=-1)),
+					"fg_warehouse": fg,
+					"skip_transfer": 1,
+					"workstations": ws_payload,
+					"materials": mats_over,
+				}
+			),
+		)
+
+		si = make_sales_invoice(so.name)
+		si.set_posting_time = 1
+		si.posting_date = today()
+		si.insert(ignore_permissions=True)
+		si.submit()
+
+		cols_d, rows_d, _msg_d, chart_d, summary_d = wocv.execute(
+			{"company": self.company, "view_mode": "Item / Work Order Detail", "work_order": wo_name}
+		)
+		self.assertGreater(len(cols_d), 15)
+		self.assertEqual(len(rows_d), 1)
+		row = rows_d[0]
+		self.assertEqual(row["work_order"], wo_name)
+		self.assertEqual(row["sales_order"], so.name)
+		self.assertIn(si.name, row["invoices"])
+		self.assertGreater(flt(row["invoiced_revenue"]), 0)
+		self.assertGreater(flt(row["actual_total_cost"]), 0)
+		self.assertGreater(flt(row["material_variance"]), 0)
+		self.assertAlmostEqual(
+			flt(row["actual_profit"]),
+			flt(row["invoiced_revenue"]) - flt(row["actual_total_cost"]),
+			places=2,
+		)
+		self.assertTrue(chart_d and summary_d)
+
+		cols_s, rows_s, _msg_s, _chart_s, _summary_s = wocv.execute(
+			{"company": self.company, "view_mode": "Sales Order Summary", "sales_order": so.name}
+		)
+		self.assertGreater(len(cols_s), 10)
+		self.assertEqual(len(rows_s), 1)
+		srow = rows_s[0]
+		self.assertEqual(srow["sales_order"], so.name)
+		self.assertIn(wo_name, srow["work_orders"])
+		self.assertIn(si.name, srow["invoices"])
+		self.assertAlmostEqual(flt(srow["actual_total_cost"]), flt(row["actual_total_cost"]), places=2)
+
+		from frappe.desk.query_report import run as run_query_report
+
+		desk_res = run_query_report(
+			report_name="Work Order Costing and Variance",
+			filters={"company": self.company, "view_mode": "Sales Order Summary", "sales_order": so.name},
+			ignore_prepared_report=True,
+		)
+		matched = [
+			r for r in (desk_res.get("result") or []) if isinstance(r, dict) and r.get("sales_order") == so.name
+		]
+		self.assertEqual(len(matched), 1)
+
+	def test_09_production_dashboard_and_drilldown(self):
+		so = self._create_sales_order(qty=2, delivery_offset=3)
+		stores, _wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{add_days(today(), -2)} 09:00:00",
+				"planned_end_date": f"{add_days(today(), -1)} 17:00:00",
+				"expected_delivery_date": add_days(today(), 1),
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+
+		data = dashboard.get_dashboard_data(company=self.company, horizon_days=30)
+		self.assertIn("kpis", data)
+		self.assertIn("charts", data)
+		self.assertIn("forecast", data)
+		self.assertIn("active_and_delayed", data)
+		for key in ("cost_profit", "variance", "schedule_health", "workstation_load"):
+			self.assertIn(key, data["charts"])
+		delayed_wos = {r["work_order"] for r in data["active_and_delayed"]}
+		self.assertIn(wo_name, delayed_wos)
+
+		drill = dashboard.get_order_drilldown(work_order=wo_name, sales_order=so.name)
+		self.assertEqual(drill["rows"][0]["work_order"], wo_name)
+		self.assertTrue(len(drill["materials"]) >= 1)
+		self.assertTrue(len(drill["documents"]) >= 1)
+
+	def test_10_sales_order_wo_status_filter_sync(self):
+		so = self._create_sales_order(qty=4, delivery_offset=5)
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "armo_wo_status"), "Work Order Not Created")
+
+		stores, _wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"pending_qty": 2,
+				"qty": 2,
+				"planned_start_date": f"{today()} 09:00:00",
+				"planned_end_date": f"{add_days(today(), 1)} 17:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 0,
+			}
+		)
+		wo_partial = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=0)[0]
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "armo_wo_status"), "Partially Created")
+
+		wo_doc = frappe.get_doc("Work Order", wo_partial)
+		wo_doc.qty = 4
+		wo_doc.save(ignore_permissions=True)
+		wo_doc.submit()
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "armo_wo_status"), "Work Order Created")
+
+		wo_doc.cancel()
+		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "armo_wo_status"), "Work Order Not Created")
+
 
 

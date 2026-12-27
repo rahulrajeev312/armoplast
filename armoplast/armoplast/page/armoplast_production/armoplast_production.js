@@ -77,10 +77,20 @@ class ArmoplastProductionBoard {
 	setupActions() {
 		this.page.set_primary_action(
 			__("From Sales Orders"),
-			() => frappe.set_route("List", "Sales Order", { docstatus: 1 }),
+			() =>
+				frappe.set_route("List", "Sales Order", {
+					docstatus: 1,
+					armo_wo_status: "Work Order Not Created",
+				}),
 			"add"
 		);
 		this.page.set_secondary_action(__("Refresh"), () => this.refresh(), "refresh");
+		this.page.add_inner_button(__("Production Dashboard"), () => {
+			frappe.set_route("armoplast-production-dashboard");
+		});
+		this.page.add_inner_button(__("Costing & Profit Report"), () => {
+			frappe.set_route("query-report", "Work Order Costing and Variance");
+		});
 	}
 
 	renderShell() {
@@ -531,6 +541,10 @@ class ArmoplastWorkOrderWorkspace {
 		this.flashedItems = new Set();
 		this.isSubmitting = false;
 		this.pollTimer = null;
+		this.saveTimer = null;
+		this.isSaving = false;
+		this.hasDirtyDraft = false;
+		this.lastSavedAt = null;
 
 		this.$main = $(this.page.main);
 		this.$main.html(`<div class="ap-loading text-muted">${__("Loading Work Order workspace...")}</div>`);
@@ -541,12 +555,19 @@ class ArmoplastWorkOrderWorkspace {
 
 	destroy() {
 		clearInterval(this.pollTimer);
+		clearTimeout(this.saveTimer);
+		if (this.hasDirtyDraft && !this.isSubmitting) {
+			this.saveDraft(true);
+		}
 		if (this._realtimeHandler) {
 			frappe.realtime.off("armoplast_production_stock_updated", this._realtimeHandler);
 		}
 		if (this._focusHandler) {
 			window.removeEventListener("focus", this._focusHandler);
 			document.removeEventListener("visibilitychange", this._focusHandler);
+		}
+		if (this._unloadHandler) {
+			window.removeEventListener("beforeunload", this._unloadHandler);
 		}
 	}
 
@@ -570,6 +591,13 @@ class ArmoplastWorkOrderWorkspace {
 		window.addEventListener("focus", this._focusHandler);
 		document.addEventListener("visibilitychange", this._focusHandler);
 
+		this._unloadHandler = () => {
+			if (this.hasDirtyDraft && !this.isSubmitting) {
+				this.saveDraft(true);
+			}
+		};
+		window.addEventListener("beforeunload", this._unloadHandler);
+
 		this.pollTimer = setInterval(() => {
 			if (!document.hidden && !this.isSubmitting) {
 				this.refreshLive(true);
@@ -586,6 +614,7 @@ class ArmoplastWorkOrderWorkspace {
 				() => this.submitProduction(),
 				"check"
 			);
+			this.page.add_inner_button(__("Save Draft"), () => this.saveDraft(false));
 		}
 		this.page.set_secondary_action(
 			__("Refresh Stock"),
@@ -608,27 +637,61 @@ class ArmoplastWorkOrderWorkspace {
 				if (!r.message) return;
 				this.data = r.message;
 				const wo = this.data.work_order || {};
+				const draft = (!wo.is_closed && this.data.draft) || null;
 				this.baseProducedQty = flt(wo.remaining_qty || wo.qty || 1, 3);
-				this.producedQty = this.baseProducedQty;
-				this.finishedAt = frappe.datetime.now_datetime();
-				this.fgWarehouse = wo.fg_warehouse || "";
-				this.skipTransfer = cint(wo.skip_transfer);
-				this.workstations = (this.data.workstations || []).map((ws) => ({
-					...ws,
-					entered_minutes: flt(ws.planned_minutes, 2),
-					skip: 0,
-				}));
-				this.materials = (this.data.materials || []).map((m) => ({
-					...m,
-					qty: flt(m.qty, 3),
-					base_qty: flt(m.qty, 6),
-					available_qty: flt(m.available_qty, 3),
-					edited: false,
-					selected: flt(m.qty) > flt(m.available_qty) + 1e-6,
-				}));
+				this.producedQty = draft && flt(draft.produced_qty) > 0 ? flt(draft.produced_qty, 3) : this.baseProducedQty;
+				this.finishedAt = (draft && draft.finished_at) || frappe.datetime.now_datetime();
+				this.fgWarehouse = (draft && draft.fg_warehouse) || wo.fg_warehouse || "";
+				this.skipTransfer = draft && draft.skip_transfer !== undefined ? cint(draft.skip_transfer) : cint(wo.skip_transfer);
+				this.timeMode = (draft && draft.time_entry_mode) || "Total Batch Time (mins)";
+				this.selectedEmployees = (draft && Array.isArray(draft.employees)) ? [...draft.employees] : [];
+				this.lastSavedAt = (draft && draft.saved_at) || null;
+				this.hasDirtyDraft = false;
+
+				const draftWsMap = new Map(((draft && draft.workstations) || []).map((w) => [w.workstation || "", w]));
+				this.workstations = (this.data.workstations || []).map((ws) => {
+					const savedWs = draftWsMap.get(ws.workstation || "");
+					return {
+						...ws,
+						entered_minutes: savedWs ? flt(savedWs.entered_minutes, 2) : flt(ws.planned_minutes, 2),
+						skip: savedWs ? cint(savedWs.skip) : 0,
+					};
+				});
+
+				const liveAvailByItem = new Map(
+					(this.data.materials || []).map((m) => [m.item_code, flt(m.available_qty, 3)])
+				);
+				if (draft && Array.isArray(draft.materials) && draft.materials.length) {
+					const liveBaseByItem = new Map((this.data.materials || []).map((m) => [m.item_code, m]));
+					this.materials = draft.materials.map((dm) => {
+						const live = liveBaseByItem.get(dm.item_code) || {};
+						return {
+							...live,
+							...dm,
+							qty: flt(dm.qty, 3),
+							base_qty: flt(dm.base_qty || live.qty || dm.qty, 6),
+							available_qty: liveAvailByItem.has(dm.item_code) ? liveAvailByItem.get(dm.item_code) : 0,
+							edited: Boolean(dm.edited),
+							is_extra: Boolean(dm.is_extra),
+							selected: Boolean(dm.selected),
+						};
+					});
+				} else {
+					this.materials = (this.data.materials || []).map((m) => ({
+						...m,
+						qty: flt(m.qty, 3),
+						base_qty: flt(m.qty, 6),
+						available_qty: flt(m.available_qty, 3),
+						edited: false,
+						selected: flt(m.qty) > flt(m.available_qty) + 1e-6,
+					}));
+				}
 
 				this.setupActions();
 				this.renderWorkspace();
+				if (draft) {
+					this.refreshLive(true);
+				}
 			},
 			error: () => {
 				this.$main.html(
@@ -638,6 +701,98 @@ class ArmoplastWorkOrderWorkspace {
 				);
 			},
 		});
+	}
+
+	buildDraftPayload() {
+		return {
+			produced_qty: flt(this.producedQty),
+			fg_warehouse: this.fgWarehouse || "",
+			finished_at: this.finishedAt || "",
+			skip_transfer: cint(this.skipTransfer),
+			time_entry_mode: this.timeMode || "Total Batch Time (mins)",
+			employees: this.selectedEmployees || [],
+			workstations: (this.workstations || []).map((ws) => ({
+				workstation: ws.workstation || "",
+				entered_minutes: flt(ws.entered_minutes),
+				skip: cint(ws.skip),
+			})),
+			materials: (this.materials || []).map((m) => ({
+				item_code: m.item_code,
+				item_name: m.item_name || m.item_code,
+				stock_uom: m.stock_uom || "Nos",
+				required_qty: flt(m.required_qty),
+				qty: flt(m.qty),
+				base_qty: flt(m.base_qty),
+				source_warehouse: m.source_warehouse || "",
+				is_extra: Boolean(m.is_extra),
+				edited: Boolean(m.edited),
+				selected: Boolean(m.selected),
+			})),
+		};
+	}
+
+	scheduleAutoSave() {
+		const wo = (this.data && this.data.work_order) || {};
+		if (wo.is_closed || wo.docstatus >= 2 || this.isSubmitting) return;
+		this.hasDirtyDraft = true;
+		this.updateSaveIndicator("pending");
+		clearTimeout(this.saveTimer);
+		this.saveTimer = setTimeout(() => this.saveDraft(true), 800);
+	}
+
+	saveDraft(silent) {
+		const wo = (this.data && this.data.work_order) || {};
+		if (!this.data || wo.is_closed || wo.docstatus >= 2 || this.isSubmitting) return;
+		clearTimeout(this.saveTimer);
+		this.saveTimer = null;
+		this.isSaving = true;
+		this.updateSaveIndicator("saving");
+
+		frappe.call({
+			method: "armoplast.manufacturing.quick_manufacture.save_production_draft",
+			type: "POST",
+			args: {
+				work_order: this.workOrderName,
+				payload: JSON.stringify(this.buildDraftPayload()),
+			},
+			callback: (r) => {
+				this.isSaving = false;
+				this.hasDirtyDraft = false;
+				if (r.message && r.message.saved_at) {
+					this.lastSavedAt = r.message.saved_at;
+				}
+				this.updateSaveIndicator("saved");
+				if (!silent) {
+					frappe.show_alert({ message: __("Production draft saved"), indicator: "green" });
+				}
+			},
+			error: () => {
+				this.isSaving = false;
+				this.updateSaveIndicator("error");
+			},
+		});
+	}
+
+	updateSaveIndicator(mode) {
+		const $el = this.$main.find(".ap-save-badge");
+		if (!$el.length) return;
+		const wo = (this.data && this.data.work_order) || {};
+		if (wo.is_closed) {
+			$el.hide();
+			return;
+		}
+		$el.show();
+		if (mode === "saving") {
+			$el.text(__("Saving draft...")).removeClass("is-saved is-warn").addClass("is-saving");
+		} else if (mode === "pending") {
+			$el.text(__("Unsaved edits...")).removeClass("is-saved is-saving").addClass("is-warn");
+		} else if (mode === "error") {
+			$el.text(__("Auto-save failed")).removeClass("is-saved is-saving").addClass("is-warn");
+		} else if (this.lastSavedAt) {
+			$el.text(__("Draft Saved {0}", [String(this.lastSavedAt).slice(11, 19)])).removeClass("is-saving is-warn").addClass("is-saved");
+		} else {
+			$el.text(__("Auto-save on")).removeClass("is-saving is-warn is-saved");
+		}
 	}
 
 	refreshLive(silent) {
@@ -735,6 +890,7 @@ class ArmoplastWorkOrderWorkspace {
 							<span class="ap-live-badge"><span class="ap-live-dot"></span><span class="ap-live-time">${__(
 								"Live Sync"
 							)}</span></span>
+							<span class="ap-save-badge"></span>
 						</div>
 						<h3 class="ap-hero-title">${esc(wo.item_name || wo.production_item)}</h3>
 						<div class="ap-hero-sub text-muted">
@@ -779,6 +935,7 @@ class ArmoplastWorkOrderWorkspace {
 		`);
 
 		this.renderTimeline();
+		this.updateSaveIndicator();
 		if (!wo.is_closed) {
 			this.initExecutionControls();
 			this.renderWorkstationsTable();
@@ -857,6 +1014,7 @@ class ArmoplastWorkOrderWorkspace {
 						this.renderMaterialsTable();
 					}
 					this.renderWorkstationsTable();
+					this.scheduleAutoSave();
 				},
 			},
 			parent: this.$main.find(".ap-ctrl-qty"),
@@ -874,7 +1032,11 @@ class ArmoplastWorkOrderWorkspace {
 				reqd: 1,
 				get_query: () => ({ filters: { company: wo.company, is_group: 0 } }),
 				onchange: () => {
-					this.fgWarehouse = fgCtrl.get_value();
+					const val = fgCtrl.get_value();
+					if (val !== this.fgWarehouse) {
+						this.fgWarehouse = val;
+						this.scheduleAutoSave();
+					}
 				},
 			},
 			parent: this.$main.find(".ap-ctrl-fgwh"),
@@ -890,7 +1052,11 @@ class ArmoplastWorkOrderWorkspace {
 				default: this.finishedAt,
 				reqd: 1,
 				onchange: () => {
-					this.finishedAt = dtCtrl.get_value();
+					const val = dtCtrl.get_value();
+					if (val && val !== this.finishedAt) {
+						this.finishedAt = val;
+						this.scheduleAutoSave();
+					}
 				},
 			},
 			parent: this.$main.find(".ap-ctrl-dt"),
@@ -905,7 +1071,11 @@ class ArmoplastWorkOrderWorkspace {
 				label: __("Direct Manufacture (Stores → FG, skip WIP)"),
 				default: this.skipTransfer,
 				onchange: () => {
-					this.skipTransfer = cint(skipCtrl.get_value());
+					const nextSkip = cint(skipCtrl.get_value());
+					if (nextSkip !== this.skipTransfer) {
+						this.skipTransfer = nextSkip;
+						this.scheduleAutoSave();
+					}
 				},
 			},
 			parent: this.$main.find(".ap-ctrl-skip"),
@@ -932,6 +1102,7 @@ class ArmoplastWorkOrderWorkspace {
 							: flt(ws.entered_minutes * pQty, 2);
 					});
 					this.renderWorkstationsTable();
+					this.scheduleAutoSave();
 				},
 			},
 			parent: this.$main.find(".ap-ctrl-mode"),
@@ -959,6 +1130,7 @@ class ArmoplastWorkOrderWorkspace {
 						this.selectedEmployees.push(emp);
 						opCtrl.set_value("");
 						renderChips();
+						this.scheduleAutoSave();
 					}
 				},
 			},
@@ -989,6 +1161,7 @@ class ArmoplastWorkOrderWorkspace {
 				const emp = $(e.currentTarget).data("emp");
 				this.selectedEmployees = this.selectedEmployees.filter((x) => x !== emp);
 				renderChips();
+				this.scheduleAutoSave();
 			});
 		};
 		renderChips();
@@ -1090,12 +1263,14 @@ class ArmoplastWorkOrderWorkspace {
 			$wrap
 				.find(`tr[data-idx="${idx}"] .ap-ws-total`)
 				.text(this.workstations[idx].skip ? __("Skipped") : `${total} min`);
+			this.scheduleAutoSave();
 		});
 
 		$wrap.find(".ap-ws-skip").on("change", (e) => {
 			const idx = cint($(e.currentTarget).data("idx"));
 			this.workstations[idx].skip = $(e.currentTarget).is(":checked") ? 1 : 0;
 			this.renderWorkstationsTable();
+			this.scheduleAutoSave();
 		});
 	}
 
@@ -1301,18 +1476,21 @@ class ArmoplastWorkOrderWorkspace {
 				this.materials[idx].qty = Math.max(flt($(e.currentTarget).val()), 0);
 				this.materials[idx].edited = true;
 				this.renderMaterialsTable();
+				this.scheduleAutoSave();
 			});
 
 			$panel.find(".ap-mat-wh").on("change", (e) => {
 				const idx = cint($(e.currentTarget).data("idx"));
 				this.materials[idx].source_warehouse = $(e.currentTarget).val().trim();
 				this.refreshLive(true);
+				this.scheduleAutoSave();
 			});
 
 			$panel.find(".ap-mat-rm").on("click", (e) => {
 				const idx = cint($(e.currentTarget).data("idx"));
 				this.materials.splice(idx, 1);
 				this.renderMaterialsTable();
+				this.scheduleAutoSave();
 			});
 
 			this.initAddMaterialControls($panel, wo);
@@ -1382,6 +1560,7 @@ class ArmoplastWorkOrderWorkspace {
 				});
 				this.renderMaterialsTable();
 				this.refreshLive(true);
+				this.scheduleAutoSave();
 			});
 		});
 	}

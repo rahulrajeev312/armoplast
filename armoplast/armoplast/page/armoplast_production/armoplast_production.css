@@ -396,6 +396,29 @@
 	background: var(--green-500, #22c55e);
 }
 
+.ap-save-badge {
+	display: inline-flex;
+	align-items: center;
+	font-size: 11px;
+	color: var(--text-muted);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--subtle-fg);
+	border: 1px solid var(--border-color);
+}
+
+.ap-save-badge.is-saved {
+	color: var(--text-on-green, #15803d);
+}
+
+.ap-save-badge.is-saving {
+	color: var(--primary);
+}
+
+.ap-save-badge.is-warn {
+	color: var(--text-on-orange, #d97706);
+}
+
 .ap-hero-title {
 	margin: 2px 0 4px;
 	font-size: 18px;
