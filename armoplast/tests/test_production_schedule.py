@@ -335,3 +335,65 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		stock_map = {s["item_code"]: s["available_qty"] for s in snap["stock"]}
 		self.assertAlmostEqual(stock_map[first["item_code"]], before_qty + 5, places=3)
 
+	def test_06_partial_batch_completion_preserves_full_fg_and_wip_costing(self):
+		so = self._create_sales_order(qty=5, delivery_offset=6)
+		stores, wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 09:00:00",
+				"planned_end_date": f"{today()} 17:00:00",
+				"skip_transfer": 0,
+				"source_warehouse": stores,
+				"wip_warehouse": wip,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self._stock_items(stores, {m["item_code"]: float(m["qty"]) + 20 for m in ctx["materials"]})
+
+		ws_payload = [
+			{"workstation": ws["workstation"], "total_minutes": 15, "employees": []}
+			for ws in ctx["workstations"]
+		]
+		mats_b1 = [
+			{"item_code": m["item_code"], "qty": round(float(m["qty"]) * 3.0 / 5.0, 3), "source_warehouse": stores}
+			for m in ctx["materials"]
+		]
+		out1 = quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 3,
+					"finished_at": str(add_to_date(now_datetime(), minutes=-3)),
+					"fg_warehouse": fg,
+					"skip_transfer": 0,
+					"workstations": ws_payload,
+					"materials": mats_b1,
+				}
+			),
+		)
+		self.assertEqual(out1["produced_qty"], 3.0)
+		self.assertEqual(out1["work_order_status"], "In Process")
+
+		mats_b2 = [
+			{"item_code": m["item_code"], "qty": round(float(m["qty"]) * 2.0 / 5.0, 3), "source_warehouse": stores}
+			for m in ctx["materials"]
+		]
+		out2 = quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 2,
+					"finished_at": str(add_to_date(now_datetime(), minutes=-1)),
+					"fg_warehouse": fg,
+					"skip_transfer": 0,
+					"workstations": ws_payload,
+					"materials": mats_b2,
+				}
+			),
+		)
+		self.assertEqual(out2["produced_qty"], 5.0)
+		self.assertEqual(out2["work_order_status"], "Completed")
+
+

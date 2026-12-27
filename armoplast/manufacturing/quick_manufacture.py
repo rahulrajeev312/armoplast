@@ -415,9 +415,11 @@ def complete_manufacturing(work_order, payload):
 				transfer_entry_name = te.name
 				wo.reload()
 
-		# 3. Fill & submit open Job Cards (reuses quick_job_cards; employees remain optional)
+		# 3. Fill & submit open Job Cards (for partial batches, split remaining qty into a follow-up Job Card so ERPNext doesn't book unproduced qty as Process Loss)
 		jc_submitted = 0
 		open_cards = qjc._open_cards(wo.name)
+		remaining_before = max(flt(wo.qty) - flt(wo.produced_qty), 0.0)
+		is_final_batch = produced_qty >= (remaining_before - 1e-6)
 		if open_cards:
 			ws_payload = []
 			input_ws = { (w.get("workstation") or ""): w for w in (data.get("workstations") or []) }
@@ -445,12 +447,23 @@ def complete_manufacturing(work_order, payload):
 					}
 				)
 
-			# Clear tentative scheduled windows on cards being submitted so sibling operations never self-collide
+			# Split partial batch off open Job Cards before apply_quick_entry so process_loss_qty stays 0
+			pending_splits = []
 			cards_to_submit = [
 				c["name"]
 				for c in open_cards
 				if not cint((input_ws.get(c.get("workstation") or "") or {}).get("skip"))
 			]
+			if not is_final_batch and cards_to_submit:
+				for cname in cards_to_submit:
+					jc_doc = frappe.get_doc("Job Card", cname)
+					rem_after = flt(jc_doc.for_quantity) - produced_qty
+					if rem_after > 1e-6 and flt(jc_doc.total_completed_qty) == 0:
+						pending_splits.append((jc_doc.as_dict(), rem_after))
+						jc_doc.for_quantity = produced_qty
+						jc_doc.save(ignore_permissions=True)
+
+			# Clear tentative scheduled windows on cards being updated so sibling operations never self-collide
 			if cards_to_submit:
 				frappe.db.delete("Job Card Scheduled Time", {"parent": ("in", cards_to_submit)})
 
@@ -474,6 +487,29 @@ def complete_manufacturing(work_order, payload):
 					f"{r['job_card']}: {r['message']}" for r in jc_res.get("results") or [] if r.get("status") == "Failed"
 				)
 				frappe.throw(_("Could not submit Job Cards: {0}").format(errors))
+
+			for orig_dict, rem_after in pending_splits:
+				rem_jc = frappe.new_doc("Job Card")
+				for field in (
+					"work_order",
+					"bom_no",
+					"company",
+					"production_item",
+					"operation",
+					"operation_id",
+					"workstation",
+					"workstation_type",
+					"wip_warehouse",
+					"project",
+					"sequence_id",
+					"hour_rate",
+				):
+					if orig_dict.get(field) is not None:
+						rem_jc.set(field, orig_dict.get(field))
+				rem_jc.for_quantity = rem_after
+				rem_jc.status = "Open"
+				rem_jc.insert(ignore_permissions=True)
+
 			jc_submitted = jc_res.get("submitted") or 0
 			wo.reload()
 
