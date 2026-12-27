@@ -616,13 +616,14 @@ frappe.ui.form.on("Work Order", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 		const closedStatuses = ["Completed", "Stopped", "Closed", "Cancelled"];
-		if (frm.doc.docstatus === 2 || closedStatuses.includes(frm.doc.status)) {
-			return;
-		}
-		frm.add_custom_button(__("Complete Production"), () => {
-			armoplast.open_quick_manufacture(frm.doc.name, () => frm.reload_doc());
+		if (frm.doc.docstatus === 2) return;
+		const label = closedStatuses.includes(frm.doc.status)
+			? __("Production Details")
+			: __("Open Production Workspace");
+		frm.add_custom_button(label, () => {
+			window.open(`/app/armoplast-production/${encodeURIComponent(frm.doc.name)}`, "_blank");
 		})
-			.addClass("btn-primary")
-			.removeClass("btn-default");
+			.addClass(closedStatuses.includes(frm.doc.status) ? "btn-default" : "btn-primary")
+			.removeClass(closedStatuses.includes(frm.doc.status) ? "" : "btn-default");
 	},
 });

@@ -5,8 +5,52 @@ frappe.pages["armoplast-production"].on_page_load = function (wrapper) {
 		single_column: true,
 	});
 
-	new ArmoplastProductionBoard(page);
+	wrapper.__ap_controller = new ArmoplastProductionController(page);
 };
+
+frappe.pages["armoplast-production"].on_page_show = function (wrapper) {
+	if (wrapper.__ap_controller) {
+		wrapper.__ap_controller.syncRoute();
+	}
+};
+
+class ArmoplastProductionController {
+	constructor(page) {
+		this.page = page;
+		this.activeView = null;
+		this.currentKey = null;
+		this.syncRoute();
+	}
+
+	syncRoute() {
+		const route = frappe.get_route() || [];
+		const workOrder = route[1] ? decodeURIComponent(route[1]) : "";
+		const viewKey = workOrder ? `detail:${workOrder}` : "board";
+
+		if (this.currentKey === viewKey && this.activeView) {
+			if (typeof this.activeView.refreshLive === "function") {
+				this.activeView.refreshLive(true);
+			}
+			return;
+		}
+
+		if (this.activeView && typeof this.activeView.destroy === "function") {
+			this.activeView.destroy();
+		}
+
+		this.currentKey = viewKey;
+		$(this.page.main).empty();
+		this.page.clear_actions();
+
+		if (workOrder) {
+			this.page.set_title(__("Production — {0}", [workOrder]));
+			this.activeView = new ArmoplastWorkOrderWorkspace(this.page, workOrder);
+		} else {
+			this.page.set_title(__("Armoplast Production"));
+			this.activeView = new ArmoplastProductionBoard(this.page);
+		}
+	}
+}
 
 class ArmoplastProductionBoard {
 	constructor(page) {
@@ -23,16 +67,17 @@ class ArmoplastProductionBoard {
 
 		this.setupActions();
 		this.renderShell();
-		frappe.require("/assets/armoplast/js/work_order_quick_manufacture.js");
 		this.refresh();
+	}
+
+	destroy() {
+		clearTimeout(this.searchTimer);
 	}
 
 	setupActions() {
 		this.page.set_primary_action(
 			__("From Sales Orders"),
-			() => {
-				frappe.set_route("List", "Sales Order", { docstatus: 1 });
-			},
+			() => frappe.set_route("List", "Sales Order", { docstatus: 1 }),
 			"add"
 		);
 		this.page.set_secondary_action(__("Refresh"), () => this.refresh(), "refresh");
@@ -175,30 +220,10 @@ class ArmoplastProductionBoard {
 	renderKpis() {
 		const kpis = this.data.kpis || {};
 		const cards = [
-			{
-				label: __("Planned This Week"),
-				value: cint(kpis.this_week),
-				filter: "this_week",
-				tone: "blue",
-			},
-			{
-				label: __("In Process"),
-				value: cint(kpis.in_process),
-				status: "in_process",
-				tone: "orange",
-			},
-			{
-				label: __("Overdue"),
-				value: cint(kpis.overdue),
-				filter: "overdue",
-				tone: cint(kpis.overdue) > 0 ? "red" : "gray",
-			},
-			{
-				label: __("Unscheduled"),
-				value: cint(kpis.unscheduled),
-				filter: "unscheduled",
-				tone: "gray",
-			},
+			{ label: __("Planned This Week"), value: cint(kpis.this_week), filter: "this_week", tone: "blue" },
+			{ label: __("In Process"), value: cint(kpis.in_process), status: "in_process", tone: "orange" },
+			{ label: __("Overdue"), value: cint(kpis.overdue), filter: "overdue", tone: cint(kpis.overdue) > 0 ? "red" : "gray" },
+			{ label: __("Unscheduled"), value: cint(kpis.unscheduled), filter: "unscheduled", tone: "gray" },
 		];
 		this.$kpis.html(
 			cards
@@ -234,19 +259,18 @@ class ArmoplastProductionBoard {
 		const count = (this.data.work_orders || []).length;
 		const weekLabel =
 			this.data.week_start && this.data.week_end
-				? `${frappe.datetime.str_to_user(
-						this.data.week_start
-				  )} – ${frappe.datetime.str_to_user(this.data.week_end)}`
+				? `${frappe.datetime.str_to_user(this.data.week_start)} – ${frappe.datetime.str_to_user(
+						this.data.week_end
+				  )}`
 				: "";
 		this.$meta.html(`
 			<span><b>${count}</b> ${count === 1 ? __("Work Order") : __("Work Orders")}</span>
 			${
 				this.state.date_filter === "this_week" && weekLabel
-					? `<span class="text-muted">· ${__("Week")}: ${frappe.utils.escape_html(
-							weekLabel
-					  )}</span>`
+					? `<span class="text-muted">· ${__("Week")}: ${frappe.utils.escape_html(weekLabel)}</span>`
 					: ""
 			}
+			<span class="text-muted">· ${__("Click any card to open production details in a new tab")}</span>
 		`);
 	}
 
@@ -255,9 +279,7 @@ class ArmoplastProductionBoard {
 		if (!rows.length) {
 			this.$groups.html(`
 				<div class="ap-empty">
-					<div style="font-weight:600;margin-bottom:4px;">${__(
-						"No Work Orders match this view"
-					)}</div>
+					<div style="font-weight:600;margin-bottom:4px;">${__("No Work Orders match this view")}</div>
 					<div class="text-muted">${__(
 						"Try switching to All / Unscheduled, or create a scheduled Work Order from a Sales Order."
 					)}</div>
@@ -271,11 +293,7 @@ class ArmoplastProductionBoard {
 		rows.forEach((wo) => {
 			const dayKey = wo.planned_start_day || "__unscheduled__";
 			if (!byKey.has(dayKey)) {
-				const group = {
-					key: dayKey,
-					label: this.formatDayHeader(dayKey),
-					items: [],
-				};
+				const group = { key: dayKey, label: this.formatDayHeader(dayKey), items: [] };
 				byKey.set(dayKey, group);
 				groups.push(group);
 			}
@@ -327,26 +345,22 @@ class ArmoplastProductionBoard {
 		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
 		const fmtDate = (d) => (d ? frappe.datetime.str_to_user(d) : "—");
 		const closed =
-			wo.docstatus === 2 ||
-			["Completed", "Stopped", "Closed", "Cancelled"].includes(wo.status);
+			wo.docstatus === 2 || ["Completed", "Stopped", "Closed", "Cancelled"].includes(wo.status);
 
 		const pct = Math.min(100, Math.max(0, Math.round(flt(wo.progress_pct))));
 		const soDelivery = wo.sales_order_delivery_date;
 		const endDay = (wo.planned_end_date || "").slice(0, 10);
 		const missesSoDate = Boolean(soDelivery && endDay && endDay > soDelivery);
+		const detailUrl = `/app/armoplast-production/${encodeURIComponent(wo.name)}`;
 
 		return `
-		<article class="ap-prod-card ${wo.is_overdue ? "is-overdue" : ""}" data-wo="${esc(wo.name)}">
+		<article class="ap-prod-card ap-clickable-card ${wo.is_overdue ? "is-overdue" : ""}" data-wo="${esc(
+			wo.name
+		)}" data-url="${esc(detailUrl)}">
 			<div class="ap-card-top">
 				<div class="ap-card-ids">
-					<a href="/app/work-order/${encodeURIComponent(wo.name)}" class="ap-wo-link">${esc(
-			wo.name
-		)}</a>
-					${
-						wo.is_overdue
-							? `<span class="indicator-pill red">${__("Overdue")}</span>`
-							: ""
-					}
+					<a href="${esc(detailUrl)}" target="_blank" class="ap-wo-link">${esc(wo.name)}</a>
+					${wo.is_overdue ? `<span class="indicator-pill red">${__("Overdue")}</span>` : ""}
 				</div>
 				<span class="indicator-pill ${this.statusTone(wo)}">${esc(
 			wo.docstatus === 0 ? __("Draft") : wo.status
@@ -373,17 +387,16 @@ class ArmoplastProductionBoard {
 					wo.sales_order
 						? `<a href="/app/sales-order/${encodeURIComponent(
 								wo.sales_order
-						  )}" class="ap-so-link">${esc(wo.sales_order)}</a>`
+						  )}" target="_blank" class="ap-so-link">${esc(wo.sales_order)}</a>`
 						: ""
 				}
 			</div>
 
 			<div class="ap-card-progress">
 				<div class="ap-progress-row">
-					<span>${__("Progress")}: <b>${flt(wo.produced_qty, 2)}</b> / ${flt(
-			wo.qty,
-			2
-		)} ${esc(wo.stock_uom || "")}</span>
+					<span>${__("Progress")}: <b>${flt(wo.produced_qty, 2)}</b> / ${flt(wo.qty, 2)} ${esc(
+			wo.stock_uom || ""
+		)}</span>
 					<span>${pct}%</span>
 				</div>
 				<div class="progress" style="height:6px;margin:4px 0 0;">
@@ -413,27 +426,17 @@ class ArmoplastProductionBoard {
 			<div class="ap-card-footer">
 				<div class="ap-card-tags text-muted">
 					<span>${wo.skip_transfer ? __("Direct FG") : __("WIP Flow")}</span>
-					${
-						cint(wo.open_job_cards) > 0
-							? `<span>· ${cint(wo.open_job_cards)} ${__("Open JC")}</span>`
-							: ""
-					}
+					${cint(wo.open_job_cards) > 0 ? `<span>· ${cint(wo.open_job_cards)} ${__("Open JC")}</span>` : ""}
 				</div>
 				<div class="ap-card-actions">
 					<button type="button" class="btn btn-xs btn-default ap-btn-dates" data-wo="${esc(
 						wo.name
-					)}">
-						${__("Edit Dates")}
-					</button>
-					${
-						closed
-							? ""
-							: `<button type="button" class="btn btn-xs btn-primary ap-btn-complete" data-wo="${esc(
-									wo.name
-							  )}">
-								${__("Complete")}
-							</button>`
-					}
+					)}">${__("Edit Dates")}</button>
+					<a href="${esc(detailUrl)}" target="_blank" class="btn btn-xs ${
+			closed ? "btn-default" : "btn-primary"
+		} ap-btn-open">
+						${closed ? __("View Details") : __("Open & Manufacture")}
+					</a>
 				</div>
 			</div>
 		</article>`;
@@ -442,20 +445,17 @@ class ArmoplastProductionBoard {
 	bindCardEvents() {
 		const byName = new Map((this.data.work_orders || []).map((w) => [w.name, w]));
 
-		this.$groups.find(".ap-btn-dates").on("click", (e) => {
-			const name = $(e.currentTarget).data("wo");
-			const wo = byName.get(name);
-			if (!wo) return;
-			this.openEditDatesDialog(wo);
+		this.$groups.find(".ap-clickable-card").on("click", (e) => {
+			if ($(e.target).closest("a, button").length) return;
+			const url = $(e.currentTarget).data("url");
+			if (url) window.open(url, "_blank");
 		});
 
-		this.$groups.find(".ap-btn-complete").on("click", (e) => {
+		this.$groups.find(".ap-btn-dates").on("click", (e) => {
+			e.stopPropagation();
 			const name = $(e.currentTarget).data("wo");
-			frappe.require("/assets/armoplast/js/work_order_quick_manufacture.js", () => {
-				if (window.armoplast && armoplast.open_quick_manufacture) {
-					armoplast.open_quick_manufacture(name, () => this.refresh());
-				}
-			});
+			const wo = byName.get(name);
+			if (wo) this.openEditDatesDialog(wo);
 		});
 	}
 
@@ -511,5 +511,1196 @@ class ArmoplastProductionBoard {
 			},
 		});
 		d.show();
+	}
+}
+
+class ArmoplastWorkOrderWorkspace {
+	constructor(page, workOrder) {
+		this.page = page;
+		this.workOrderName = workOrder;
+		this.data = null;
+		this.materials = [];
+		this.workstations = [];
+		this.selectedEmployees = [];
+		this.timeMode = "Total Batch Time (mins)";
+		this.producedQty = 0;
+		this.baseProducedQty = 1;
+		this.finishedAt = frappe.datetime.now_datetime();
+		this.fgWarehouse = "";
+		this.skipTransfer = 1;
+		this.flashedItems = new Set();
+		this.isSubmitting = false;
+		this.pollTimer = null;
+
+		this.$main = $(this.page.main);
+		this.$main.html(`<div class="ap-loading text-muted">${__("Loading Work Order workspace...")}</div>`);
+
+		this.bindRealtime();
+		this.loadFull();
+	}
+
+	destroy() {
+		clearInterval(this.pollTimer);
+		if (this._realtimeHandler) {
+			frappe.realtime.off("armoplast_production_stock_updated", this._realtimeHandler);
+		}
+		if (this._focusHandler) {
+			window.removeEventListener("focus", this._focusHandler);
+			document.removeEventListener("visibilitychange", this._focusHandler);
+		}
+	}
+
+	bindRealtime() {
+		this._realtimeHandler = (payload) => {
+			if (!payload) return;
+			const wos = payload.work_orders || [];
+			const itemCodes = new Set(this.materials.map((m) => m.item_code));
+			const touchesItem = (payload.items || []).some((ic) => itemCodes.has(ic));
+			if (wos.includes(this.workOrderName) || touchesItem || !wos.length) {
+				this.refreshLive(true);
+			}
+		};
+		frappe.realtime.on("armoplast_production_stock_updated", this._realtimeHandler);
+
+		this._focusHandler = () => {
+			if (!document.hidden) {
+				this.refreshLive(true);
+			}
+		};
+		window.addEventListener("focus", this._focusHandler);
+		document.addEventListener("visibilitychange", this._focusHandler);
+
+		this.pollTimer = setInterval(() => {
+			if (!document.hidden && !this.isSubmitting) {
+				this.refreshLive(true);
+			}
+		}, 10000);
+	}
+
+	setupActions() {
+		this.page.clear_actions();
+		const wo = (this.data && this.data.work_order) || {};
+		if (!wo.is_closed && wo.docstatus < 2) {
+			this.page.set_primary_action(
+				__("Submit & Complete Production"),
+				() => this.submitProduction(),
+				"check"
+			);
+		}
+		this.page.set_secondary_action(
+			__("Refresh Stock"),
+			() => this.refreshLive(false),
+			"refresh"
+		);
+		this.page.add_inner_button(__("← Production Board"), () => {
+			frappe.set_route("armoplast-production");
+		});
+		this.page.add_inner_button(__("Open Work Order Form"), () => {
+			window.open(`/app/work-order/${encodeURIComponent(this.workOrderName)}`, "_blank");
+		});
+	}
+
+	loadFull() {
+		frappe.call({
+			method: "armoplast.manufacturing.quick_manufacture.get_manufacture_entry",
+			args: { work_order: this.workOrderName },
+			callback: (r) => {
+				if (!r.message) return;
+				this.data = r.message;
+				const wo = this.data.work_order || {};
+				this.baseProducedQty = flt(wo.remaining_qty || wo.qty || 1, 3);
+				this.producedQty = this.baseProducedQty;
+				this.finishedAt = frappe.datetime.now_datetime();
+				this.fgWarehouse = wo.fg_warehouse || "";
+				this.skipTransfer = cint(wo.skip_transfer);
+				this.workstations = (this.data.workstations || []).map((ws) => ({
+					...ws,
+					entered_minutes: flt(ws.planned_minutes, 2),
+					skip: 0,
+				}));
+				this.materials = (this.data.materials || []).map((m) => ({
+					...m,
+					qty: flt(m.qty, 3),
+					base_qty: flt(m.qty, 6),
+					available_qty: flt(m.available_qty, 3),
+					edited: false,
+					selected: flt(m.qty) > flt(m.available_qty) + 1e-6,
+				}));
+
+				this.setupActions();
+				this.renderWorkspace();
+			},
+			error: () => {
+				this.$main.html(
+					`<div class="ap-empty">${__("Could not load Work Order {0}.", [
+						frappe.utils.escape_html(this.workOrderName),
+					])}</div>`
+				);
+			},
+		});
+	}
+
+	refreshLive(silent) {
+		if (!this.data || this.isSubmitting) return;
+		const pairs = this.materials.map((m) => ({
+			item_code: m.item_code,
+			source_warehouse: m.source_warehouse || this.data.work_order.source_warehouse,
+			qty: m.qty,
+		}));
+		frappe.call({
+			method: "armoplast.manufacturing.quick_manufacture.get_live_production_snapshot",
+			args: {
+				work_order: this.workOrderName,
+				items_warehouses: JSON.stringify(pairs),
+			},
+			callback: (r) => {
+				const snap = r.message;
+				if (!snap) return;
+
+				const stockByKey = new Map();
+				(snap.stock || []).forEach((s) => {
+					stockByKey.set(`${s.item_code}::${s.source_warehouse}`, flt(s.available_qty, 3));
+				});
+
+				const arrived = [];
+				this.materials.forEach((m) => {
+					const wh = m.source_warehouse || this.data.work_order.source_warehouse || "";
+					const key = `${m.item_code}::${wh}`;
+					if (stockByKey.has(key)) {
+						const nextQty = stockByKey.get(key);
+						if (nextQty > flt(m.available_qty, 3) + 1e-6) {
+							arrived.push(`${m.item_code}: +${flt(nextQty - flt(m.available_qty, 3), 2)}`);
+							this.flashedItems.add(m.item_code);
+						}
+						m.available_qty = nextQty;
+					}
+				});
+
+				this.data.material_requests = snap.material_requests || [];
+				this.data.timeline = snap.timeline || [];
+				this.data.stock_entries = snap.stock_entries || [];
+
+				const wasClosed = this.data.work_order.is_closed;
+				Object.assign(this.data.work_order, snap.work_order || {});
+				if (wasClosed !== this.data.work_order.is_closed) {
+					this.loadFull();
+					return;
+				}
+
+				this.renderTimeline();
+				this.renderMaterialsTable();
+				this.renderSidebar();
+				this.updateLiveIndicator();
+
+				if (arrived.length) {
+					frappe.show_alert({
+						message: __("Stock updated from receipt: {0}", [arrived.join(", ")]),
+						indicator: "green",
+					});
+					setTimeout(() => {
+						this.flashedItems.clear();
+						this.renderMaterialsTable();
+					}, 4500);
+				} else if (!silent) {
+					frappe.show_alert({ message: __("Live stock & GRN status refreshed"), indicator: "blue" });
+				}
+			},
+		});
+	}
+
+	updateLiveIndicator() {
+		const $ts = this.$main.find(".ap-live-time");
+		if ($ts.length) {
+			$ts.text(__("Synced {0}", [frappe.datetime.now_time().slice(0, 8)]));
+		}
+	}
+
+	renderWorkspace() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const fmtDate = (d) => (d ? frappe.datetime.str_to_user(d) : "—");
+		const wo = this.data.work_order || {};
+		const pct = flt(wo.qty) > 0 ? Math.min(100, Math.round((flt(wo.produced_qty) / flt(wo.qty)) * 100)) : 0;
+		const statusTone = wo.status === "Completed" ? "green" : wo.docstatus === 0 ? "gray" : "blue";
+
+		this.$main.html(`
+			<div class="ap-detail-shell">
+				<div class="ap-hero-card">
+					<div class="ap-hero-main">
+						<div class="ap-hero-badges">
+							<a href="/app/work-order/${encodeURIComponent(wo.name)}" target="_blank" class="ap-hero-wo">${esc(
+			wo.name
+		)}</a>
+							<span class="indicator-pill ${statusTone}">${esc(wo.docstatus === 0 ? __("Draft") : wo.status)}</span>
+							<span class="indicator-pill gray">${wo.skip_transfer ? __("Direct Stores → FG") : __("WIP Flow")}</span>
+							<span class="ap-live-badge"><span class="ap-live-dot"></span><span class="ap-live-time">${__(
+								"Live Sync"
+							)}</span></span>
+						</div>
+						<h3 class="ap-hero-title">${esc(wo.item_name || wo.production_item)}</h3>
+						<div class="ap-hero-sub text-muted">
+							${esc(wo.production_item)}
+							${wo.bom_no ? ` · ${__("BOM")}: <a href="/app/bom/${encodeURIComponent(wo.bom_no)}" target="_blank">${esc(wo.bom_no)}</a>` : ""}
+							${wo.customer_name || wo.customer ? ` · ${__("Customer")}: <b>${esc(wo.customer_name || wo.customer)}</b>` : ""}
+							${wo.sales_order ? ` · ${__("SO")}: <a href="/app/sales-order/${encodeURIComponent(wo.sales_order)}" target="_blank"><b>${esc(wo.sales_order)}</b></a>` : ""}
+						</div>
+					</div>
+					<div class="ap-hero-stats">
+						<div class="ap-hero-progress">
+							<div class="ap-progress-row">
+								<span>${__("Produced")}: <b>${flt(wo.produced_qty, 2)}</b> / ${flt(wo.qty, 2)} ${esc(wo.stock_uom)}</span>
+								<span><b>${pct}%</b></span>
+							</div>
+							<div class="progress" style="height:7px;margin-top:5px;">
+								<div class="progress-bar ${pct >= 100 ? "bg-success" : ""}" style="width:${pct}%;"></div>
+							</div>
+						</div>
+						<div class="ap-hero-dates">
+							<div><span class="ap-date-lbl">${__("Created")}</span><b>${esc(fmtDate(wo.creation))}</b></div>
+							<div><span class="ap-date-lbl">${__("Planned Start")}</span><b>${esc(fmtDate((wo.planned_start_date || "").slice(0, 10)))}</b></div>
+							<div><span class="ap-date-lbl">${__("Planned End")}</span><b>${esc(fmtDate((wo.planned_end_date || "").slice(0, 10)))}</b></div>
+							<div><span class="ap-date-lbl">${__("SO Delivery")}</span><b>${esc(fmtDate(wo.sales_order_delivery_date || wo.expected_delivery_date))}</b></div>
+						</div>
+					</div>
+				</div>
+
+				<div class="ap-timeline-card">
+					<div class="ap-timeline-header">${__("Order Lifecycle & Procurement Timeline")}</div>
+					<div class="ap-timeline-track"></div>
+				</div>
+
+				<div class="ap-detail-layout">
+					<div class="ap-detail-main">
+						${wo.is_closed ? this.renderCompletedBanner() : this.renderExecutionCardShell()}
+						<div class="ap-panel-card ap-materials-panel"></div>
+					</div>
+					<aside class="ap-detail-sidebar"></aside>
+				</div>
+			</div>
+		`);
+
+		this.renderTimeline();
+		if (!wo.is_closed) {
+			this.initExecutionControls();
+			this.renderWorkstationsTable();
+		}
+		this.renderMaterialsTable();
+		this.renderSidebar();
+	}
+
+	renderCompletedBanner() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const entries = this.data.stock_entries || [];
+		const links = entries.length
+			? entries
+					.map(
+						(se) =>
+							`<a href="/app/stock-entry/${encodeURIComponent(
+								se.name
+							)}" target="_blank" class="badge badge-light" style="border:1px solid var(--border-color);padding:5px 8px;">${esc(
+								se.name
+							)} (${esc(se.purpose)} · ${esc(frappe.datetime.str_to_user(se.posting_date))})</a>`
+					)
+					.join(" ")
+			: `<span class="text-muted">${__("No submitted Stock Entries")}</span>`;
+		return `
+			<div class="ap-panel-card">
+				<div class="ap-panel-title">${__("Production Completed")}</div>
+				<p class="text-muted" style="margin-bottom:10px;">${__(
+					"This Work Order is closed. Posted Stock Entries are listed below, and Purchase Material Requests remain live in the sidebar."
+				)}</p>
+				<div style="display:flex;flex-wrap:wrap;gap:6px;">${links}</div>
+			</div>
+		`;
+	}
+
+	renderExecutionCardShell() {
+		return `
+			<div class="ap-panel-card">
+				<div class="ap-panel-header-row">
+					<div class="ap-panel-title">${__("1 · Production Output & Time Entry")}</div>
+				</div>
+				<div class="ap-exec-grid">
+					<div class="ap-ctrl-qty"></div>
+					<div class="ap-ctrl-fgwh"></div>
+					<div class="ap-ctrl-dt"></div>
+				</div>
+				<div class="ap-exec-grid ap-exec-secondary">
+					<div class="ap-ctrl-skip"></div>
+					<div class="ap-ctrl-mode"></div>
+					<div class="ap-ctrl-ops"></div>
+				</div>
+				<div class="ap-ws-section"></div>
+			</div>
+		`;
+	}
+
+	initExecutionControls() {
+		const wo = this.data.work_order || {};
+
+		const qtyCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Float",
+				fieldname: "produced_qty",
+				label: __("Qty to Manufacture ({0})", [wo.stock_uom || "Nos"]),
+				default: this.producedQty,
+				reqd: 1,
+				onchange: () => {
+					const newQty = flt(qtyCtrl.get_value());
+					this.producedQty = newQty;
+					if (newQty > 0 && this.baseProducedQty > 0) {
+						const ratio = newQty / this.baseProducedQty;
+						this.materials.forEach((row) => {
+							if (!row.edited && !row.is_extra) {
+								row.qty = flt(row.base_qty * ratio, 3);
+							}
+						});
+						this.renderMaterialsTable();
+					}
+					this.renderWorkstationsTable();
+				},
+			},
+			parent: this.$main.find(".ap-ctrl-qty"),
+			render_input: true,
+		});
+		qtyCtrl.set_value(this.producedQty);
+
+		const fgCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Link",
+				fieldname: "fg_warehouse",
+				label: __("Finished Goods Warehouse"),
+				options: "Warehouse",
+				default: this.fgWarehouse,
+				reqd: 1,
+				get_query: () => ({ filters: { company: wo.company, is_group: 0 } }),
+				onchange: () => {
+					this.fgWarehouse = fgCtrl.get_value();
+				},
+			},
+			parent: this.$main.find(".ap-ctrl-fgwh"),
+			render_input: true,
+		});
+		fgCtrl.set_value(this.fgWarehouse);
+
+		const dtCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Datetime",
+				fieldname: "finished_at",
+				label: __("Completion Date & Time"),
+				default: this.finishedAt,
+				reqd: 1,
+				onchange: () => {
+					this.finishedAt = dtCtrl.get_value();
+				},
+			},
+			parent: this.$main.find(".ap-ctrl-dt"),
+			render_input: true,
+		});
+		dtCtrl.set_value(this.finishedAt);
+
+		const skipCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Check",
+				fieldname: "skip_transfer",
+				label: __("Direct Manufacture (Stores → FG, skip WIP)"),
+				default: this.skipTransfer,
+				onchange: () => {
+					this.skipTransfer = cint(skipCtrl.get_value());
+				},
+			},
+			parent: this.$main.find(".ap-ctrl-skip"),
+			render_input: true,
+		});
+		skipCtrl.set_value(this.skipTransfer);
+
+		const modeCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Select",
+				fieldname: "time_entry_mode",
+				label: __("Time Input Mode"),
+				options: ["Total Batch Time (mins)", "Per Unit Time (mins × Qty)"],
+				default: this.timeMode,
+				onchange: () => {
+					const nextMode = modeCtrl.get_value();
+					if (!nextMode || nextMode === this.timeMode) return;
+					this.timeMode = nextMode;
+					const isPerUnit = nextMode === "Per Unit Time (mins × Qty)";
+					const pQty = Math.max(flt(this.producedQty) || 1, 0.0001);
+					this.workstations.forEach((ws) => {
+						ws.entered_minutes = isPerUnit
+							? flt(ws.entered_minutes / pQty, 2)
+							: flt(ws.entered_minutes * pQty, 2);
+					});
+					this.renderWorkstationsTable();
+				},
+			},
+			parent: this.$main.find(".ap-ctrl-mode"),
+			render_input: true,
+		});
+		modeCtrl.set_value(this.timeMode);
+
+		const $ops = this.$main.find(".ap-ctrl-ops");
+		$ops.html(`
+			<div class="frappe-control">
+				<label class="control-label">${__("Operators (Optional)")}</label>
+				<div class="ap-op-picker"></div>
+				<div class="ap-op-chips"></div>
+			</div>
+		`);
+		const opCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Link",
+				options: "Employee",
+				fieldname: "add_employee",
+				placeholder: __("Leave blank or add employee..."),
+				onchange: () => {
+					const emp = opCtrl.get_value();
+					if (emp && !this.selectedEmployees.includes(emp)) {
+						this.selectedEmployees.push(emp);
+						opCtrl.set_value("");
+						renderChips();
+					}
+				},
+			},
+			parent: $ops.find(".ap-op-picker"),
+			render_input: true,
+		});
+		opCtrl.refresh();
+
+		const renderChips = () => {
+			const $chips = $ops.find(".ap-op-chips");
+			if (!this.selectedEmployees.length) {
+				$chips.html(`<span class="text-muted" style="font-size:11px;">${__("Optional — total operation time submits cleanly without employee.")}</span>`);
+				return;
+			}
+			$chips.html(
+				this.selectedEmployees
+					.map(
+						(emp) => `
+					<span class="badge badge-light ap-emp-chip">
+						${frappe.utils.escape_html(emp)}
+						<a href="#" class="ap-rm-emp text-muted" data-emp="${frappe.utils.escape_html(emp)}">×</a>
+					</span>`
+					)
+					.join("")
+			);
+			$chips.find(".ap-rm-emp").on("click", (e) => {
+				e.preventDefault();
+				const emp = $(e.currentTarget).data("emp");
+				this.selectedEmployees = this.selectedEmployees.filter((x) => x !== emp);
+				renderChips();
+			});
+		};
+		renderChips();
+	}
+
+	renderTimeline() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const steps = this.data.timeline || [];
+		const $track = this.$main.find(".ap-timeline-track");
+		$track.html(
+			steps
+				.map(
+					(s, idx) => `
+				<div class="ap-tl-step is-${esc(s.state || "pending")}">
+					<div class="ap-tl-node-row">
+						<span class="ap-tl-dot">${s.state === "done" ? "✓" : s.state === "warn" ? "!" : idx + 1}</span>
+						${idx < steps.length - 1 ? `<span class="ap-tl-line"></span>` : ""}
+					</div>
+					<div class="ap-tl-title">${esc(s.title)}</div>
+					<div class="ap-tl-date">${s.date ? esc(frappe.datetime.str_to_user(s.date)) : "—"}</div>
+					<div class="ap-tl-detail text-muted">${esc(s.detail)}</div>
+				</div>`
+				)
+				.join("")
+		);
+	}
+
+	renderWorkstationsTable() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const $wrap = this.$main.find(".ap-ws-section");
+		if (!$wrap.length) return;
+		if (!this.workstations.length) {
+			$wrap.html(
+				`<div class="text-muted" style="font-size:12px;margin-top:8px;">${__(
+					"No open Job Cards on this Work Order — submitting completes production directly."
+				)}</div>`
+			);
+			return;
+		}
+		const isPerUnit = this.timeMode === "Per Unit Time (mins × Qty)";
+		const producedQty = Math.max(flt(this.producedQty) || 0, 0);
+
+		const rows = this.workstations
+			.map((ws, idx) => {
+				const entered = Math.max(flt(ws.entered_minutes), 0);
+				const total = isPerUnit ? flt(entered * producedQty, 2) : flt(entered, 2);
+				const cardLabel = (ws.cards || [])
+					.map((c) => {
+						if (typeof c === "string") return c;
+						if (!c) return "";
+						return c.operation ? `${c.name} (${c.operation})` : c.name || "";
+					})
+					.filter(Boolean)
+					.join(", ");
+				return `
+				<tr data-idx="${idx}">
+					<td>
+						<div style="font-weight:500;">${esc(ws.workstation)}</div>
+						<div class="text-muted" style="font-size:11px;">${esc(cardLabel)}</div>
+					</td>
+					<td class="text-right text-muted">${flt(ws.planned_minutes, 1)} min</td>
+					<td style="width:140px;">
+						<input type="number" step="0.5" min="0" class="form-control input-xs text-right ap-ws-mins"
+							data-idx="${idx}" value="${entered}" ${ws.skip ? "disabled" : ""}>
+					</td>
+					<td class="text-right">
+						<span class="ap-ws-total badge badge-light">${ws.skip ? __("Skipped") : `${total} min`}</span>
+					</td>
+					<td class="text-center" style="width:60px;">
+						<input type="checkbox" class="ap-ws-skip" data-idx="${idx}" ${ws.skip ? "checked" : ""}>
+					</td>
+				</tr>`;
+			})
+			.join("");
+
+		$wrap.html(`
+			<div class="ap-sub-heading">${__("Operations / Job Cards")}</div>
+			<div class="table-responsive">
+				<table class="table table-bordered table-condensed ap-compact-table">
+					<thead>
+						<tr>
+							<th>${__("Workstation / Job Card")}</th>
+							<th class="text-right">${__("Planned")}</th>
+							<th class="text-right">${isPerUnit ? __("Per Unit (min)") : __("Total Time (min)")}</th>
+							<th class="text-right">${__("Booked Total")}</th>
+							<th class="text-center">${__("Skip")}</th>
+						</tr>
+					</thead>
+					<tbody>${rows}</tbody>
+				</table>
+			</div>
+		`);
+
+		$wrap.find(".ap-ws-mins").on("input", (e) => {
+			const idx = cint($(e.currentTarget).data("idx"));
+			const val = Math.max(flt($(e.currentTarget).val()), 0);
+			this.workstations[idx].entered_minutes = val;
+			const total = isPerUnit ? flt(val * producedQty, 2) : flt(val, 2);
+			$wrap
+				.find(`tr[data-idx="${idx}"] .ap-ws-total`)
+				.text(this.workstations[idx].skip ? __("Skipped") : `${total} min`);
+		});
+
+		$wrap.find(".ap-ws-skip").on("change", (e) => {
+			const idx = cint($(e.currentTarget).data("idx"));
+			this.workstations[idx].skip = $(e.currentTarget).is(":checked") ? 1 : 0;
+			this.renderWorkstationsTable();
+		});
+	}
+
+	renderMaterialsTable() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const wo = this.data.work_order || {};
+		const isClosed = Boolean(wo.is_closed);
+		const $panel = this.$main.find(".ap-materials-panel");
+		const shortCount = this.materials.filter(
+			(m) => flt(m.qty) > Math.max(flt(m.available_qty), 0) + 1e-6
+		).length;
+		const selectedCount = this.materials.filter((m) => m.selected).length;
+
+		const rowsHtml = this.materials
+			.map((m, idx) => {
+				const avail = flt(m.available_qty, 3);
+				const used = flt(m.qty, 3);
+				const shortage = Math.max(flt(used - Math.max(avail, 0), 3), 0);
+				const isShort = shortage > 1e-6;
+				const justArrived = this.flashedItems.has(m.item_code);
+				let statusBadge = "";
+				if (m.is_extra) {
+					statusBadge = `<span class="indicator-pill purple">${__("Extra")}</span>`;
+				} else if (used > flt(m.required_qty) - flt(m.consumed_qty) + 0.0001) {
+					statusBadge = `<span class="indicator-pill orange">${__("Over BOM")}</span>`;
+				} else if (used < flt(m.base_qty) - 0.0001) {
+					statusBadge = `<span class="indicator-pill green">${__("Under BOM")}</span>`;
+				}
+				const shortBadge = isShort
+					? `<span class="indicator-pill red">${__("Short {0}", [shortage])}</span>`
+					: `<span class="indicator-pill green">${__("In Stock")}</span>`;
+
+				return `
+				<tr data-idx="${idx}" class="${justArrived ? "ap-row-flash" : ""}">
+					${
+						isClosed
+							? ""
+							: `<td class="text-center" style="width:34px;">
+								<input type="checkbox" class="ap-mat-check" data-idx="${idx}" ${m.selected ? "checked" : ""}>
+							   </td>`
+					}
+					<td>
+						<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+							<a href="/app/item/${encodeURIComponent(m.item_code)}" target="_blank" style="font-weight:600;color:var(--text-color);">${esc(
+					m.item_name || m.item_code
+				)}</a>
+							${statusBadge}
+						</div>
+						<div class="text-muted" style="font-size:11px;">${esc(m.item_code)} · ${esc(m.stock_uom || "Nos")}</div>
+					</td>
+					<td style="min-width:150px;">
+						${
+							isClosed
+								? esc(m.source_warehouse || wo.source_warehouse || "")
+								: `<input type="text" class="form-control input-xs ap-mat-wh" data-idx="${idx}" value="${esc(
+										m.source_warehouse || wo.source_warehouse || ""
+								  )}" placeholder="${__("Source Warehouse")}">`
+						}
+					</td>
+					<td class="text-right text-muted">${m.is_extra ? "—" : flt(m.required_qty, 3)}</td>
+					<td class="text-right">
+						<div class="${isShort ? "text-danger" : "text-success"}" style="font-weight:600;">
+							${avail}
+							${justArrived ? `<span class="badge badge-success" style="margin-left:3px;font-size:10px;">${__("Updated")}</span>` : ""}
+						</div>
+						${isClosed ? "" : `<div style="margin-top:2px;">${shortBadge}</div>`}
+					</td>
+					<td style="width:110px;">
+						${
+							isClosed
+								? `<div class="text-right">${flt(m.consumed_qty || used, 3)}</div>`
+								: `<input type="number" step="any" min="0" class="form-control input-xs text-right ap-mat-qty" data-idx="${idx}" value="${used}">`
+						}
+					</td>
+					${
+						isClosed
+							? ""
+							: `<td style="white-space:nowrap;text-align:right;">
+								<button type="button" class="btn btn-xs ${
+									isShort ? "btn-warning" : "btn-default"
+								} ap-btn-single-mr" data-idx="${idx}" title="${__("Raise Purchase Material Request")}">
+									${__("Request Purchase")}
+								</button>
+								<button type="button" class="btn btn-xs btn-default ap-mat-rm" data-idx="${idx}" title="${__(
+									"Remove"
+								)}">×</button>
+							   </td>`
+					}
+				</tr>`;
+			})
+			.join("");
+
+		$panel.html(`
+			<div class="ap-panel-header-row" style="margin-bottom:10px;">
+				<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+					<span class="ap-panel-title" style="margin:0;">${__(
+						isClosed ? "Raw Materials Consumed" : "2 · Raw Materials Consumed & Purchase Requests"
+					)}</span>
+					${
+						isClosed
+							? ""
+							: shortCount > 0
+							? `<span class="indicator-pill red">${__("{0} Shortage(s)", [shortCount])}</span>`
+							: `<span class="indicator-pill green">${__("Stock Ready")}</span>`
+					}
+				</div>
+				${
+					isClosed
+						? ""
+						: `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+							${
+								shortCount > 0
+									? `<button type="button" class="btn btn-xs btn-default ap-btn-select-short">${__(
+											"Select Shortages ({0})",
+											[shortCount]
+									  )}</button>`
+									: ""
+							}
+							<button type="button" class="btn btn-xs btn-primary ap-btn-bulk-mr" ${
+								selectedCount ? "" : "disabled"
+							}>
+								+ ${__("Create Purchase MR ({0})", [selectedCount])}
+							</button>
+						   </div>`
+				}
+			</div>
+
+			<div class="table-responsive">
+				<table class="table table-bordered table-condensed ap-compact-table">
+					<thead>
+						<tr>
+							${
+								isClosed
+									? ""
+									: `<th class="text-center"><input type="checkbox" class="ap-mat-check-all" ${
+											this.materials.length && selectedCount === this.materials.length ? "checked" : ""
+									  }></th>`
+							}
+							<th>${__("Raw Material")}</th>
+							<th>${__("Warehouse")}</th>
+							<th class="text-right">${__("Planned")}</th>
+							<th class="text-right">${__("In Stock (Live)")}</th>
+							<th class="text-right">${isClosed ? __("Consumed") : __("Actual Used")}</th>
+							${isClosed ? "" : `<th class="text-right">${__("Purchase / Action")}</th>`}
+						</tr>
+					</thead>
+					<tbody>${
+						rowsHtml ||
+						`<tr><td colspan="${isClosed ? 5 : 7}" class="text-center text-muted">${__(
+							"No raw materials listed."
+						)}</td></tr>`
+					}</tbody>
+				</table>
+			</div>
+			${
+				isClosed
+					? ""
+					: `
+				<div class="ap-add-material-row">
+					<div style="flex:2;min-width:190px;" class="ap-add-item"></div>
+					<div style="flex:1.5;min-width:160px;" class="ap-add-wh"></div>
+					<div style="width:95px;" class="ap-add-qty"></div>
+					<div style="padding-bottom:6px;">
+						<button type="button" class="btn btn-xs btn-secondary ap-add-mat-btn">+ ${__("Add Material")}</button>
+					</div>
+				</div>`
+			}
+		`);
+
+		$panel.find(".ap-mat-check-all").on("change", (e) => {
+			const checked = $(e.currentTarget).is(":checked");
+			this.materials.forEach((m) => (m.selected = checked));
+			this.renderMaterialsTable();
+		});
+
+		$panel.find(".ap-mat-check").on("change", (e) => {
+			const idx = cint($(e.currentTarget).data("idx"));
+			this.materials[idx].selected = $(e.currentTarget).is(":checked");
+			this.renderMaterialsTable();
+		});
+
+		$panel.find(".ap-btn-select-short").on("click", () => {
+			this.materials.forEach((m) => {
+				m.selected = flt(m.qty) > Math.max(flt(m.available_qty), 0) + 1e-6;
+			});
+			this.renderMaterialsTable();
+		});
+
+		$panel.find(".ap-btn-bulk-mr").on("click", () => {
+			const chosen = this.materials.filter((m) => m.selected);
+			if (chosen.length) this.openMaterialRequestModal(chosen);
+		});
+
+		$panel.find(".ap-btn-single-mr").on("click", (e) => {
+			const idx = cint($(e.currentTarget).data("idx"));
+			const row = this.materials[idx];
+			if (row) this.openMaterialRequestModal([row]);
+		});
+
+		if (!isClosed) {
+			$panel.find(".ap-mat-qty").on("change", (e) => {
+				const idx = cint($(e.currentTarget).data("idx"));
+				this.materials[idx].qty = Math.max(flt($(e.currentTarget).val()), 0);
+				this.materials[idx].edited = true;
+				this.renderMaterialsTable();
+			});
+
+			$panel.find(".ap-mat-wh").on("change", (e) => {
+				const idx = cint($(e.currentTarget).data("idx"));
+				this.materials[idx].source_warehouse = $(e.currentTarget).val().trim();
+				this.refreshLive(true);
+			});
+
+			$panel.find(".ap-mat-rm").on("click", (e) => {
+				const idx = cint($(e.currentTarget).data("idx"));
+				this.materials.splice(idx, 1);
+				this.renderMaterialsTable();
+			});
+
+			this.initAddMaterialControls($panel, wo);
+		}
+	}
+
+	initAddMaterialControls($panel, wo) {
+		const itemCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Link",
+				options: "Item",
+				fieldname: "extra_item",
+				label: __("Extra Item"),
+				get_query: () => ({ filters: { is_stock_item: 1, disabled: 0 } }),
+			},
+			parent: $panel.find(".ap-add-item"),
+			render_input: true,
+		});
+		const whCtrl = frappe.ui.form.make_control({
+			df: {
+				fieldtype: "Link",
+				options: "Warehouse",
+				fieldname: "extra_wh",
+				label: __("Warehouse"),
+				default: wo.source_warehouse,
+				get_query: () => ({ filters: { company: wo.company, is_group: 0 } }),
+			},
+			parent: $panel.find(".ap-add-wh"),
+			render_input: true,
+		});
+		const qtyCtrl = frappe.ui.form.make_control({
+			df: { fieldtype: "Float", fieldname: "extra_qty", label: __("Qty"), default: 1 },
+			parent: $panel.find(".ap-add-qty"),
+			render_input: true,
+		});
+		itemCtrl.refresh();
+		whCtrl.refresh();
+		qtyCtrl.refresh();
+		whCtrl.set_value(wo.source_warehouse);
+
+		$panel.find(".ap-add-mat-btn").on("click", () => {
+			const item_code = itemCtrl.get_value();
+			const qty = flt(qtyCtrl.get_value());
+			const source_warehouse = whCtrl.get_value() || wo.source_warehouse || "";
+			if (!item_code) {
+				frappe.msgprint(__("Select an Item to add."));
+				return;
+			}
+			if (qty <= 0) {
+				frappe.msgprint(__("Quantity must be greater than zero."));
+				return;
+			}
+			frappe.db.get_value("Item", item_code, ["item_name", "stock_uom"]).then((res) => {
+				const info = res.message || {};
+				this.materials.push({
+					item_code,
+					item_name: info.item_name || item_code,
+					stock_uom: info.stock_uom || "Nos",
+					required_qty: 0,
+					available_qty: 0,
+					qty,
+					base_qty: qty,
+					source_warehouse,
+					is_extra: true,
+					edited: true,
+					selected: false,
+				});
+				this.renderMaterialsTable();
+				this.refreshLive(true);
+			});
+		});
+	}
+
+	openMaterialRequestModal(rows) {
+		const wo = this.data.work_order || {};
+		const reqRows = rows.map((m) => {
+			const short = Math.max(flt(m.qty) - Math.max(flt(m.available_qty), 0), 0);
+			return {
+				item_code: m.item_code,
+				item_name: m.item_name || m.item_code,
+				uom: m.stock_uom || "Nos",
+				warehouse: m.source_warehouse || wo.source_warehouse || "",
+				in_stock: flt(m.available_qty, 3),
+				qty: short > 0 ? flt(short, 3) : flt(m.qty || 1, 3),
+			};
+		});
+
+		const todayStr = frappe.datetime.get_today();
+		const defaultSched =
+			wo.planned_start_date && wo.planned_start_date.slice(0, 10) >= todayStr
+				? wo.planned_start_date.slice(0, 10)
+				: todayStr;
+
+		const d = new frappe.ui.Dialog({
+			title: __("Create Purchase Material Request ({0} {1})", [
+				reqRows.length,
+				reqRows.length === 1 ? __("Item") : __("Items"),
+			]),
+			size: "large",
+			fields: [
+				{
+					fieldtype: "Date",
+					fieldname: "schedule_date",
+					label: __("Required By (Schedule Date)"),
+					default: defaultSched,
+					reqd: 1,
+				},
+				{ fieldtype: "Column Break" },
+				{
+					fieldtype: "Check",
+					fieldname: "submit",
+					label: __("Submit Material Request immediately (Ready for Purchasing)"),
+					default: 1,
+				},
+				{ fieldtype: "Section Break" },
+				{ fieldtype: "HTML", fieldname: "items_html" },
+			],
+			primary_action_label: __("Raise Purchase Material Request"),
+			primary_action: (vals) => {
+				const payload = [];
+				d.fields_dict.items_html.$wrapper.find("tr[data-idx]").each(function () {
+					const idx = cint($(this).data("idx"));
+					const q = flt($(this).find(".ap-mr-qty").val());
+					const wh = $(this).find(".ap-mr-wh").val().trim();
+					if (q > 0) {
+						payload.push({
+							item_code: reqRows[idx].item_code,
+							qty: q,
+							warehouse: wh || reqRows[idx].warehouse,
+							uom: reqRows[idx].uom,
+						});
+					}
+				});
+				if (!payload.length) {
+					frappe.msgprint(__("Enter quantity > 0 for at least one item."));
+					return;
+				}
+				frappe.call({
+					method: "armoplast.manufacturing.procurement.create_purchase_material_request",
+					type: "POST",
+					args: {
+						work_order: this.workOrderName,
+						items: JSON.stringify(payload),
+						schedule_date: vals.schedule_date,
+						submit: vals.submit ? 1 : 0,
+					},
+					freeze: true,
+					freeze_message: __("Creating Purchase Material Request..."),
+					callback: (res) => {
+						if (!res.message) return;
+						d.hide();
+						setTimeout(() => {
+							if (!frappe.ui.open_dialogs || !frappe.ui.open_dialogs.length) {
+								$(".modal-backdrop").remove();
+								$("body").removeClass("modal-open");
+							}
+						}, 300);
+						this.data.material_requests = res.message.material_requests || [];
+						this.materials.forEach((m) => (m.selected = false));
+						this.refreshLive(true);
+						frappe.show_alert({
+							message: __("Purchase Material Request {0} created ({1})", [
+								res.message.material_request,
+								res.message.status,
+							]),
+							indicator: "green",
+						});
+					},
+				});
+			},
+		});
+
+		const tableRows = reqRows
+			.map(
+				(r, idx) => `
+			<tr data-idx="${idx}">
+				<td>
+					<div style="font-weight:500;">${frappe.utils.escape_html(r.item_name)}</div>
+					<div class="text-muted" style="font-size:11px;">${frappe.utils.escape_html(r.item_code)} · ${frappe.utils.escape_html(r.uom)}</div>
+				</td>
+				<td class="text-right text-muted">${r.in_stock}</td>
+				<td><input type="text" class="form-control input-xs ap-mr-wh" value="${frappe.utils.escape_html(r.warehouse)}"></td>
+				<td style="width:120px;"><input type="number" step="any" min="0" class="form-control input-xs text-right ap-mr-qty" value="${r.qty}"></td>
+			</tr>`
+			)
+			.join("");
+
+		d.fields_dict.items_html.$wrapper.html(`
+			<div class="table-responsive">
+				<table class="table table-bordered table-condensed" style="font-size:12px;">
+					<thead>
+						<tr>
+							<th>${__("Item")}</th>
+							<th class="text-right">${__("In Stock")}</th>
+							<th>${__("Target Warehouse")}</th>
+							<th class="text-right">${__("Request Qty")}</th>
+						</tr>
+					</thead>
+					<tbody>${tableRows}</tbody>
+				</table>
+			</div>
+		`);
+		d.show();
+	}
+
+	renderSidebar() {
+		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
+		const fmtDate = (d) => (d ? frappe.datetime.str_to_user(d) : "—");
+		const mrs = this.data.material_requests || [];
+		const $side = this.$main.find(".ap-detail-sidebar");
+
+		const mrStatusTone = (st) => {
+			if (st === "Received") return "green";
+			if (st === "Partially Received") return "purple";
+			if (st === "Ordered" || st === "Partially Ordered") return "blue";
+			if (st === "Draft") return "gray";
+			return "orange";
+		};
+
+		const listHtml = mrs.length
+			? mrs
+					.map((mr) => {
+						const itemsHtml = (mr.items || [])
+							.map((it) => {
+								const rec = flt(it.received_qty, 2);
+								const req = flt(it.qty, 2);
+								const pct = req > 0 ? Math.min(100, Math.round((rec / req) * 100)) : 0;
+								return `
+								<div class="ap-mr-item">
+									<div class="ap-mr-item-top">
+										<span class="ap-mr-item-name" title="${esc(it.item_name)}">${esc(it.item_name || it.item_code)}</span>
+										<span class="text-muted">${rec}/${req} ${esc(it.uom || "")}</span>
+									</div>
+									<div class="progress" style="height:4px;margin:4px 0;">
+										<div class="progress-bar ${pct >= 100 ? "bg-success" : ""}" style="width:${pct}%;"></div>
+									</div>
+								</div>`;
+							})
+							.join("");
+
+						const poHtml = (mr.purchase_orders || [])
+							.map(
+								(po) => `
+								<a href="/app/purchase-order/${encodeURIComponent(po.name)}" target="_blank" class="ap-doc-pill is-po">
+									PO: ${esc(po.name)} · ${esc(po.status)}
+								</a>`
+							)
+							.join("");
+
+						const prHtml = (mr.purchase_receipts || [])
+							.map(
+								(pr) => `
+								<a href="/app/purchase-receipt/${encodeURIComponent(pr.name)}" target="_blank" class="ap-doc-pill is-pr">
+									PR (GRN): ${esc(pr.name)} · +${flt(pr.qty, 2)} (${esc(fmtDate(pr.posting_date))})
+								</a>`
+							)
+							.join("");
+
+						return `
+						<div class="ap-mr-card">
+							<div class="ap-mr-top">
+								<a href="/app/material-request/${encodeURIComponent(mr.name)}" target="_blank" class="ap-mr-link">${esc(
+							mr.name
+						)}</a>
+								<span class="indicator-pill ${mrStatusTone(mr.status)}">${esc(mr.status)}</span>
+							</div>
+							<div class="ap-mr-dates text-muted">
+								<span>${__("Req")}: ${esc(fmtDate(mr.transaction_date))}</span>
+								<span>· ${__("By")}: ${esc(fmtDate(mr.schedule_date))}</span>
+							</div>
+							<div class="ap-mr-items">${itemsHtml}</div>
+							${
+								poHtml || prHtml
+									? `<div class="ap-mr-docs">${poHtml}${prHtml}</div>`
+									: `<div class="text-muted" style="font-size:11px;margin-top:6px;">${__(
+											"Awaiting Purchase Order / Receipt"
+									  )}</div>`
+							}
+						</div>`;
+					})
+					.join("")
+			: `<div class="ap-empty" style="padding:20px 12px;">
+					<div style="font-weight:600;margin-bottom:4px;">${__("No Material Requests Yet")}</div>
+					<div class="text-muted" style="font-size:12px;">${__(
+						"Click Request Purchase on any material row or select multiple rows to raise a Purchase Material Request."
+					)}</div>
+			   </div>`;
+
+		$side.html(`
+			<div class="ap-panel-card ap-sidebar-card">
+				<div class="ap-panel-header-row" style="margin-bottom:10px;">
+					<div>
+						<div class="ap-panel-title" style="margin:0;">${__("Purchase Requests & GRN")}</div>
+						<div class="text-muted" style="font-size:11px;">${__(
+							"Updates live when Purchase Receipts arrive"
+						)}</div>
+					</div>
+					<span class="badge badge-light">${mrs.length}</span>
+				</div>
+				<div class="ap-mr-list">${listHtml}</div>
+			</div>
+		`);
+	}
+
+	submitProduction() {
+		const producedQty = flt(this.producedQty);
+		if (producedQty <= 0) {
+			frappe.msgprint(__("Produced Qty must be greater than zero."));
+			return;
+		}
+		const isPerUnit = this.timeMode === "Per Unit Time (mins × Qty)";
+		const wsPayload = this.workstations.map((ws) => {
+			const entered = Math.max(flt(ws.entered_minutes), 0);
+			return {
+				workstation: ws.workstation,
+				total_minutes: isPerUnit ? flt(entered * producedQty, 2) : flt(entered, 2),
+				employees: this.selectedEmployees,
+				skip: cint(ws.skip),
+			};
+		});
+		const wo = this.data.work_order || {};
+		const matPayload = this.materials
+			.filter((m) => m.item_code && flt(m.qty) > 0)
+			.map((m) => ({
+				item_code: m.item_code,
+				qty: flt(m.qty),
+				source_warehouse: m.source_warehouse || wo.source_warehouse,
+				uom: m.stock_uom,
+			}));
+
+		if (!matPayload.length) {
+			frappe.msgprint(__("At least one raw material with Qty > 0 is required."));
+			return;
+		}
+
+		this.isSubmitting = true;
+		frappe.call({
+			method: "armoplast.manufacturing.quick_manufacture.complete_manufacturing",
+			type: "POST",
+			args: {
+				work_order: this.workOrderName,
+				payload: JSON.stringify({
+					produced_qty: producedQty,
+					finished_at: this.finishedAt,
+					fg_warehouse: this.fgWarehouse,
+					skip_transfer: cint(this.skipTransfer),
+					workstations: wsPayload,
+					materials: matPayload,
+				}),
+			},
+			freeze: true,
+			freeze_message: __("Submitting Job Cards & Manufacture Entry..."),
+			callback: (res) => {
+				this.isSubmitting = false;
+				if (!res.message) return;
+				const out = res.message;
+				const links = [
+					`<b>${__("Work Order")}:</b> ${frappe.utils.escape_html(out.work_order)} (${frappe.utils.escape_html(
+						out.work_order_status
+					)})`,
+					`<b>${__("Manufacture Stock Entry")}:</b> <a href="/app/stock-entry/${encodeURIComponent(
+						out.stock_entry
+					)}" target="_blank">${frappe.utils.escape_html(out.stock_entry)}</a>`,
+				];
+				if (out.transfer_entry) {
+					links.push(
+						`<b>${__("WIP Transfer")}:</b> <a href="/app/stock-entry/${encodeURIComponent(
+							out.transfer_entry
+						)}" target="_blank">${frappe.utils.escape_html(out.transfer_entry)}</a>`
+					);
+				}
+				if (out.job_cards_submitted) {
+					links.push(`<b>${__("Job Cards Submitted")}:</b> ${cint(out.job_cards_submitted)}`);
+				}
+				frappe.show_alert({
+					message: __("Production completed: {0}", [out.stock_entry]),
+					indicator: "green",
+				});
+				frappe.msgprint({
+					title: __("Production Completed"),
+					indicator: "green",
+					message: links.join("<br>"),
+				});
+				this.loadFull();
+			},
+			error: () => {
+				this.isSubmitting = false;
+			},
+		});
 	}
 }

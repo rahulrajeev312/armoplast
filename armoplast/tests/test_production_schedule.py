@@ -1,10 +1,12 @@
 import json
 
 import frappe
+from erpnext.buying.doctype.purchase_order.purchase_order import make_purchase_receipt
 from erpnext.selling.doctype.quotation.quotation import make_sales_order
+from erpnext.stock.doctype.material_request.material_request import make_purchase_order
 from frappe.utils import add_days, add_to_date, get_time, getdate, now_datetime, today
 
-from armoplast.manufacturing import quick_manufacture, schedule
+from armoplast.manufacturing import procurement, quick_manufacture, schedule
 from armoplast.overrides.sales_order import get_work_order_items, make_work_orders
 from armoplast.tests.test_estimation import ArmoplastTestBase
 
@@ -266,3 +268,70 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		self.assertTrue(out["transfer_entry"])
 		self.assertTrue(out["stock_entry"])
 		self.assertEqual(out["work_order_status"], "Completed")
+
+	def test_05_single_and_bulk_purchase_mr_and_grn_live_stock_sync(self):
+		so = self._create_sales_order(qty=500, delivery_offset=5)
+		stores, _wip, _fg = self._warehouses()
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 09:00:00",
+				"planned_end_date": f"{today()} 17:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self.assertGreaterEqual(len(ctx["materials"]), 2)
+		before_qty = ctx["materials"][0]["available_qty"]
+		self.assertEqual(ctx["timeline"][1]["state"], "warn")
+
+		# Single-item Purchase Material Request
+		first = ctx["materials"][0]
+		res1 = procurement.create_purchase_material_request(
+			wo_name,
+			json.dumps([{"item_code": first["item_code"], "qty": 5, "warehouse": stores}]),
+			submit=1,
+		)
+		self.assertEqual(res1["docstatus"], 1)
+		self.assertEqual(res1["status"], "Pending")
+
+		# Bulk multi-item Purchase Material Request
+		bulk_payload = [
+			{"item_code": m["item_code"], "qty": 4, "warehouse": stores} for m in ctx["materials"]
+		]
+		res2 = procurement.create_purchase_material_request(wo_name, json.dumps(bulk_payload), submit=1)
+		self.assertEqual(len(res2["material_requests"]), 2)
+
+		supplier = self.demo.get("supplier") or frappe.db.get_value("Supplier", {"disabled": 0}, "name")
+		if not supplier:
+			supplier = frappe.get_doc({"doctype": "Supplier", "supplier_name": "Demo Supplier Test"}).insert(ignore_permissions=True).name
+
+		# Convert first MR -> PO -> Purchase Receipt (GRN) and verify live stock & status update
+		po = make_purchase_order(res1["material_request"])
+		po.supplier = supplier
+		po.company = self.company
+		for it in po.items:
+			it.rate = 50
+			it.warehouse = stores
+		po.insert(ignore_permissions=True)
+		po.submit()
+
+		pr = make_purchase_receipt(po.name)
+		pr.company = self.company
+		for it in pr.items:
+			it.warehouse = stores
+		pr.insert(ignore_permissions=True)
+		pr.submit()
+
+		snap = quick_manufacture.get_live_production_snapshot(wo_name)
+		mr_by_name = {m["name"]: m for m in snap["material_requests"]}
+		self.assertEqual(mr_by_name[res1["material_request"]]["status"], "Received")
+		self.assertTrue(
+			any(g["name"] == pr.name for g in mr_by_name[res1["material_request"]]["purchase_receipts"])
+		)
+		stock_map = {s["item_code"]: s["available_qty"] for s in snap["stock"]}
+		self.assertAlmostEqual(stock_map[first["item_code"]], before_qty + 5, places=3)
+

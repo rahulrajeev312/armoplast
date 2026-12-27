@@ -13,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, cint, flt, get_datetime, get_time, getdate, now_datetime
 
-from armoplast.manufacturing import quick_job_cards as qjc
+from armoplast.manufacturing import procurement, quick_job_cards as qjc
 
 
 def _default_warehouse(company, preferred, names):
@@ -32,15 +32,16 @@ def _default_warehouse(company, preferred, names):
 
 @frappe.whitelist()
 def get_manufacture_entry(work_order):
-	"""Return Work Order details, workstation time groups, and editable raw materials."""
+	"""Return Work Order details, workstation time groups, editable raw materials, timeline, and Purchase MRs."""
 	frappe.has_permission("Work Order", "read", work_order, throw=True)
 	wo = frappe.get_doc("Work Order", work_order)
 	wo.check_permission("read")
-	if wo.docstatus == 2 or wo.status in ("Completed", "Stopped", "Closed", "Cancelled"):
-		frappe.throw(_("Work Order {0} is already {1}.").format(wo.name, wo.status))
+	if wo.docstatus == 2:
+		frappe.throw(_("Work Order {0} is Cancelled.").format(wo.name))
 
+	is_closed = wo.status in ("Completed", "Stopped", "Closed", "Cancelled")
 	remaining_qty = max(flt(wo.qty) - flt(wo.produced_qty), 0.0)
-	ratio = (remaining_qty / flt(wo.qty)) if flt(wo.qty) > 0 else 1.0
+	ratio = (remaining_qty / flt(wo.qty)) if (flt(wo.qty) > 0 and not is_closed) else 1.0
 
 	default_stores = _default_warehouse(
 		wo.company,
@@ -57,7 +58,7 @@ def get_manufacture_entry(work_order):
 	# Workstations / Job Cards
 	workstations = []
 	open_cards = []
-	if wo.docstatus == 1:
+	if wo.docstatus == 1 and not is_closed:
 		jc_data = qjc.get_quick_entry(wo.name)
 		open_cards = jc_data["cards"]
 		workstations = jc_data["workstations"]
@@ -118,6 +119,33 @@ def get_manufacture_entry(work_order):
 			}
 		)
 
+	so_info = {}
+	if wo.sales_order:
+		so_info = frappe.db.get_value(
+			"Sales Order",
+			wo.sales_order,
+			["customer", "customer_name", "delivery_date"],
+			as_dict=True,
+		) or {}
+	so_item_del = (
+		frappe.db.get_value("Sales Order Item", wo.sales_order_item, "delivery_date")
+		if wo.sales_order_item
+		else None
+	)
+	so_delivery_date = so_item_del or so_info.get("delivery_date")
+
+	stock_entries = frappe.get_all(
+		"Stock Entry",
+		filters={"work_order": wo.name, "docstatus": 1},
+		fields=["name", "purpose", "posting_date", "posting_time", "fg_completed_qty"],
+		order_by="posting_date desc, posting_time desc, creation desc",
+	)
+	for se in stock_entries:
+		se["posting_date"] = str(se.get("posting_date") or "")
+
+	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
+	timeline = procurement.build_production_timeline(wo, mat_rows, material_requests, stock_entries, so_delivery_date)
+
 	return {
 		"work_order": {
 			"name": wo.name,
@@ -130,9 +158,17 @@ def get_manufacture_entry(work_order):
 			"company": wo.company,
 			"docstatus": wo.docstatus,
 			"status": wo.status,
+			"is_closed": 1 if is_closed else 0,
 			"skip_transfer": cint(wo.skip_transfer),
 			"bom_no": wo.bom_no,
 			"sales_order": wo.sales_order or "",
+			"customer": so_info.get("customer") or "",
+			"customer_name": so_info.get("customer_name") or "",
+			"creation": str(wo.creation)[:10] if wo.creation else "",
+			"planned_start_date": str(wo.planned_start_date) if wo.planned_start_date else "",
+			"planned_end_date": str(wo.planned_end_date) if wo.planned_end_date else "",
+			"expected_delivery_date": str(wo.expected_delivery_date) if wo.expected_delivery_date else "",
+			"sales_order_delivery_date": str(so_delivery_date) if so_delivery_date else "",
 			"source_warehouse": default_stores or "",
 			"wip_warehouse": default_wip or "",
 			"fg_warehouse": default_fg or "",
@@ -140,7 +176,96 @@ def get_manufacture_entry(work_order):
 		"workstations": workstations,
 		"open_cards_count": len(open_cards),
 		"materials": mat_rows,
+		"material_requests": material_requests,
+		"stock_entries": stock_entries,
+		"timeline": timeline,
 		"now": now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
+	}
+
+
+@frappe.whitelist()
+def get_live_production_snapshot(work_order, items_warehouses=None):
+	"""Return fresh Bin stock, Material Request / Purchase Receipt statuses, and timeline without touching user form edits."""
+	frappe.has_permission("Work Order", "read", work_order, throw=True)
+	wo = frappe.get_doc("Work Order", work_order)
+	wo.check_permission("read")
+
+	default_stores = _default_warehouse(wo.company, wo.source_warehouse, ("Stores", "Raw Material"))
+	req_pairs = []
+	if items_warehouses:
+		parsed = json.loads(items_warehouses) if isinstance(items_warehouses, str) else items_warehouses
+		for row in parsed or []:
+			if row and row.get("item_code"):
+				req_pairs.append(
+					{
+						"item_code": row["item_code"],
+						"source_warehouse": row.get("source_warehouse") or default_stores or "",
+						"qty": flt(row.get("qty")),
+					}
+				)
+	else:
+		remaining_qty = max(flt(wo.qty) - flt(wo.produced_qty), 0.0)
+		ratio = (remaining_qty / flt(wo.qty)) if flt(wo.qty) > 0 else 1.0
+		for r in wo.get("required_items") or []:
+			bom_rem = max(flt(r.required_qty) - flt(r.consumed_qty), 0.0)
+			suggested = round(flt(r.required_qty) * ratio, 6) if flt(wo.produced_qty) == 0 else bom_rem
+			req_pairs.append(
+				{
+					"item_code": r.item_code,
+					"source_warehouse": r.source_warehouse or default_stores or "",
+					"qty": suggested,
+				}
+			)
+
+	item_codes = list({p["item_code"] for p in req_pairs})
+	wh_set = list({p["source_warehouse"] for p in req_pairs if p["source_warehouse"]})
+	bin_qty = {}
+	if item_codes and wh_set:
+		for b in frappe.get_all(
+			"Bin",
+			filters={"item_code": ("in", item_codes), "warehouse": ("in", wh_set)},
+			fields=["item_code", "warehouse", "actual_qty"],
+			page_length=0,
+		):
+			bin_qty[(b.item_code, b.warehouse)] = flt(b.actual_qty)
+
+	stock_rows = [
+		{
+			"item_code": p["item_code"],
+			"source_warehouse": p["source_warehouse"],
+			"available_qty": flt(bin_qty.get((p["item_code"], p["source_warehouse"]))),
+			"qty": p["qty"],
+		}
+		for p in req_pairs
+	]
+
+	so_del = (
+		(frappe.db.get_value("Sales Order Item", wo.sales_order_item, "delivery_date") if wo.sales_order_item else None)
+		or (frappe.db.get_value("Sales Order", wo.sales_order, "delivery_date") if wo.sales_order else None)
+	)
+	stock_entries = frappe.get_all(
+		"Stock Entry",
+		filters={"work_order": wo.name, "docstatus": 1},
+		fields=["name", "purpose", "posting_date", "posting_time", "fg_completed_qty"],
+		order_by="posting_date desc, posting_time desc, creation desc",
+	)
+	for se in stock_entries:
+		se["posting_date"] = str(se.get("posting_date") or "")
+
+	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
+	timeline = procurement.build_production_timeline(wo, stock_rows, material_requests, stock_entries, so_del)
+	return {
+		"work_order": {
+			"status": wo.status,
+			"docstatus": wo.docstatus,
+			"produced_qty": flt(wo.produced_qty),
+			"remaining_qty": max(flt(wo.qty) - flt(wo.produced_qty), 0.0),
+			"is_closed": 1 if wo.status in ("Completed", "Stopped", "Closed", "Cancelled") else 0,
+		},
+		"stock": stock_rows,
+		"material_requests": material_requests,
+		"stock_entries": stock_entries,
+		"timeline": timeline,
 	}
 
 
@@ -316,13 +441,22 @@ def complete_manufacturing(work_order, payload):
 						"employees": inp.get("employees") or [],
 						"completed_qty": produced_qty,
 						"overrides": inp.get("overrides") or {},
-						"skip": 0,
+						"skip": cint(inp.get("skip")),
 					}
 				)
 
-			total_needed = sum(flt(w["total_minutes"]) for w in ws_payload)
+			# Clear tentative scheduled windows on cards being submitted so sibling operations never self-collide
+			cards_to_submit = [
+				c["name"]
+				for c in open_cards
+				if not cint((input_ws.get(c.get("workstation") or "") or {}).get("skip"))
+			]
+			if cards_to_submit:
+				frappe.db.delete("Job Card Scheduled Time", {"parent": ("in", cards_to_submit)})
+
+			total_needed = sum(flt(w["total_minutes"]) for w in ws_payload if not w["skip"])
 			jc_finished_at = _safe_jc_finished_at(
-				[w["workstation"] for w in ws_payload],
+				[w["workstation"] for w in ws_payload if not w["skip"]],
 				finished_at,
 				total_needed,
 				wo.name,

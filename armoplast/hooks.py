@@ -31,6 +31,23 @@ doc_events = {
 	"Work Order": {
 		"validate": "armoplast.estimation.manufacturing.validate_work_order_bom",
 	},
+	"Material Request": {
+		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_update_after_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
+	},
+	"Purchase Order": {
+		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
+	},
+	"Purchase Receipt": {
+		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
+	},
+	"Stock Entry": {
+		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
+	},
 }
 
 doctype_js = {
