@@ -53,7 +53,13 @@
   "service_rate_stale_days",
   "services_cb",
   "overhead_on_services",
-  "auto_create_supplier_po"
+  "auto_create_supplier_po",
+  "production_workstations_section",
+  "inhouse_workstation",
+  "inhouse_hour_rate",
+  "cb_prod_ws",
+  "outsource_workstation",
+  "outsource_hour_rate"
  ],
  "fields": [
   {
@@ -342,6 +348,39 @@
    "fieldname": "auto_create_supplier_po",
    "fieldtype": "Check",
    "label": "Auto-create Draft Supplier POs on Sales Order Submit"
+  },
+  {
+   "fieldname": "production_workstations_section",
+   "fieldtype": "Section Break",
+   "label": "Production Workstations & Hourly Costing"
+  },
+  {
+   "fieldname": "inhouse_workstation",
+   "fieldtype": "Link",
+   "label": "In-House Workstation (Default)",
+   "options": "Workstation"
+  },
+  {
+   "description": "Synced automatically to the In-House Workstation Hour Rate on save",
+   "fieldname": "inhouse_hour_rate",
+   "fieldtype": "Currency",
+   "label": "In-House Hourly Cost"
+  },
+  {
+   "fieldname": "cb_prod_ws",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "outsource_workstation",
+   "fieldtype": "Link",
+   "label": "Outsource Workstation (Optional)",
+   "options": "Workstation"
+  },
+  {
+   "description": "Synced automatically to the Outsource Workstation Hour Rate on save",
+   "fieldname": "outsource_hour_rate",
+   "fieldtype": "Currency",
+   "label": "Outsource Hourly Cost"
   }
  ],
  "issingle": 1,

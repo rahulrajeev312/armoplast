@@ -647,20 +647,81 @@ class ArmoplastWorkOrderWorkspace {
 						: this.data.suggested_finished_at || this.data.now || frappe.datetime.now_datetime();
 				this.fgWarehouse = (draft && draft.fg_warehouse) || wo.fg_warehouse || "";
 				this.skipTransfer = draft && draft.skip_transfer !== undefined ? cint(draft.skip_transfer) : cint(wo.skip_transfer);
-				this.timeMode = (draft && draft.time_entry_mode) || "Total Batch Time (mins)";
+				const rawMode = (draft && draft.time_entry_mode) || "";
+				this.timeMode = rawMode.includes("Per Unit")
+					? "Per Unit Hours (hrs × Qty)"
+					: "Total Batch Hours (hrs)";
 				this.selectedEmployees = (draft && Array.isArray(draft.employees)) ? [...draft.employees] : [];
 				this.lastSavedAt = (draft && draft.saved_at) || null;
 				this.hasDirtyDraft = false;
 
-				const draftWsMap = new Map(((draft && draft.workstations) || []).map((w) => [w.workstation || "", w]));
-				this.workstations = (this.data.workstations || []).map((ws) => {
-					const savedWs = draftWsMap.get(ws.workstation || "");
-					return {
-						...ws,
-						entered_minutes: savedWs ? flt(savedWs.entered_minutes, 2) : flt(ws.planned_minutes, 2),
-						skip: savedWs ? cint(savedWs.skip) : 0,
-					};
-				});
+				const wsCfg = this.data.workstation_config || {};
+				const inh = wsCfg.inhouse || {};
+				const out = wsCfg.outsource || {};
+				const cardLabels = (this.data.workstations || [])
+					.flatMap((w) => w.cards || [])
+					.map((c) => (typeof c === "string" ? c : c && (c.operation ? `${c.name} (${c.operation})` : c.name)))
+					.filter(Boolean);
+				const plannedHrs = flt(wsCfg.planned_hours, 3);
+				const draftWsMap = new Map(
+					((draft && draft.workstations) || []).map((w) => [w.role || w.workstation || "", w])
+				);
+				const legacyHasRole = draft && Array.isArray(draft.workstations) && draft.workstations.some((w) => w.role);
+				const legacyTotalHrs =
+					draft && Array.isArray(draft.workstations) && !legacyHasRole
+						? draft.workstations.reduce(
+								(sum, w) =>
+									sum +
+									(w.skip
+										? 0
+										: "entered_hours" in w
+										? flt(w.entered_hours)
+										: flt(w.entered_minutes) / 60),
+								0
+						  )
+						: null;
+
+				const savedInh = draftWsMap.get("inhouse") || draftWsMap.get(inh.workstation || "");
+				const savedOut = draftWsMap.get("outsource") || draftWsMap.get(out.workstation || "");
+				const inhDefaultHrs =
+					savedInh != null
+						? "entered_hours" in savedInh
+							? flt(savedInh.entered_hours, 3)
+							: flt(flt(savedInh.entered_minutes) / 60, 3)
+						: legacyTotalHrs != null
+						? flt(legacyTotalHrs, 3)
+						: plannedHrs;
+				const outDefaultHrs =
+					savedOut != null
+						? "entered_hours" in savedOut
+							? flt(savedOut.entered_hours, 3)
+							: flt(flt(savedOut.entered_minutes) / 60, 3)
+						: 0;
+
+				this.workstations = [
+					{
+						role: "inhouse",
+						label: __("In House"),
+						badge: __("Default"),
+						workstation: inh.workstation || "In House",
+						hour_rate: flt(inh.hour_rate),
+						planned_hours: plannedHrs,
+						cards: cardLabels,
+						entered_hours: inhDefaultHrs,
+						skip: savedInh ? cint(savedInh.skip) : 0,
+					},
+					{
+						role: "outsource",
+						label: __("Outsource"),
+						badge: __("Optional"),
+						workstation: out.workstation || "Outsource",
+						hour_rate: flt(out.hour_rate),
+						planned_hours: 0,
+						cards: [],
+						entered_hours: outDefaultHrs,
+						skip: savedOut ? cint(savedOut.skip) : 0,
+					},
+				];
 
 				this.extraWarehouse = wo.source_warehouse || "";
 				const binByKey = new Map(Object.entries(this.data.draft_bin_qty || {}));
@@ -720,11 +781,12 @@ class ArmoplastWorkOrderWorkspace {
 			finished_at: this.finishedAt || "",
 			finished_at_custom: Boolean(this.finishedAtCustom),
 			skip_transfer: cint(this.skipTransfer),
-			time_entry_mode: this.timeMode || "Total Batch Time (mins)",
+			time_entry_mode: this.timeMode || "Total Batch Hours (hrs)",
 			employees: this.selectedEmployees || [],
 			workstations: (this.workstations || []).map((ws) => ({
+				role: ws.role || "",
 				workstation: ws.workstation || "",
-				entered_minutes: flt(ws.entered_minutes),
+				entered_hours: flt(ws.entered_hours),
 				skip: cint(ws.skip),
 			})),
 			materials: (this.materials || []).map((m) => ({
@@ -1116,18 +1178,18 @@ class ArmoplastWorkOrderWorkspace {
 				fieldtype: "Select",
 				fieldname: "time_entry_mode",
 				label: __("Time Input Mode"),
-				options: ["Total Batch Time (mins)", "Per Unit Time (mins × Qty)"],
+				options: ["Total Batch Hours (hrs)", "Per Unit Hours (hrs × Qty)"],
 				default: this.timeMode,
 				onchange: () => {
 					const nextMode = modeCtrl.get_value();
 					if (!nextMode || nextMode === this.timeMode) return;
 					this.timeMode = nextMode;
-					const isPerUnit = nextMode === "Per Unit Time (mins × Qty)";
+					const isPerUnit = nextMode === "Per Unit Hours (hrs × Qty)";
 					const pQty = Math.max(flt(this.producedQty) || 1, 0.0001);
 					this.workstations.forEach((ws) => {
-						ws.entered_minutes = isPerUnit
-							? flt(ws.entered_minutes / pQty, 2)
-							: flt(ws.entered_minutes * pQty, 2);
+						ws.entered_hours = isPerUnit
+							? flt(ws.entered_hours / pQty, 4)
+							: flt(ws.entered_hours * pQty, 4);
 					});
 					this.renderWorkstationsTable();
 					this.scheduleAutoSave();
@@ -1221,44 +1283,69 @@ class ArmoplastWorkOrderWorkspace {
 		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
 		const $wrap = this.$main.find(".ap-ws-section");
 		if (!$wrap.length) return;
-		if (!this.workstations.length) {
-			$wrap.html(
-				`<div class="text-muted" style="font-size:12px;margin-top:8px;">${__(
-					"No open Job Cards on this Work Order — submitting completes production directly."
-				)}</div>`
-			);
-			return;
-		}
-		const isPerUnit = this.timeMode === "Per Unit Time (mins × Qty)";
+
+		const cfg = (this.data && this.data.workstation_config) || {};
+		const currency = cfg.currency || "AED";
+		const fmtAmt = (val) => format_currency(flt(val), currency);
+		const isPerUnit = this.timeMode === "Per Unit Hours (hrs × Qty)";
 		const producedQty = Math.max(flt(this.producedQty) || 0, 0);
+
+		let sumHrs = 0;
+		let sumCost = 0;
 
 		const rows = this.workstations
 			.map((ws, idx) => {
-				const entered = Math.max(flt(ws.entered_minutes), 0);
-				const total = isPerUnit ? flt(entered * producedQty, 2) : flt(entered, 2);
-				const cardLabel = (ws.cards || [])
-					.map((c) => {
-						if (typeof c === "string") return c;
-						if (!c) return "";
-						return c.operation ? `${c.name} (${c.operation})` : c.name || "";
-					})
-					.filter(Boolean)
-					.join(", ");
+				const entered = Math.max(flt(ws.entered_hours), 0);
+				const totalHrs = ws.skip ? 0 : isPerUnit ? flt(entered * producedQty, 3) : flt(entered, 3);
+				const rowCost = flt(totalHrs * flt(ws.hour_rate), 2);
+				sumHrs += totalHrs;
+				sumCost += rowCost;
+
+				const cardLabel = (ws.cards || []).join(", ");
+				const rolePill =
+					ws.role === "inhouse"
+						? `<span class="indicator-pill green">${esc(ws.badge || __("Default"))}</span>`
+						: `<span class="indicator-pill gray">${esc(ws.badge || __("Optional"))}</span>`;
+				const wsSubtitle =
+					ws.workstation && ws.workstation !== ws.label ? `${ws.workstation}` : "";
+
 				return `
 				<tr data-idx="${idx}">
 					<td>
-						<div style="font-weight:500;">${esc(ws.workstation)}</div>
-						<div class="text-muted" style="font-size:11px;">${esc(cardLabel)}</div>
-					</td>
-					<td class="text-right text-muted">${flt(ws.planned_minutes, 1)} min</td>
-					<td style="width:140px;">
-						<input type="number" step="0.5" min="0" class="form-control input-xs text-right ap-ws-mins"
-							data-idx="${idx}" value="${entered}" ${ws.skip ? "disabled" : ""}>
+						<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+							<span style="font-weight:600;">${esc(ws.label)}</span>
+							${rolePill}
+						</div>
+						${
+							wsSubtitle || cardLabel
+								? `<div class="text-muted" style="font-size:11px;">${esc(
+										[wsSubtitle, cardLabel].filter(Boolean).join(" · ")
+								  )}</div>`
+								: ""
+						}
 					</td>
 					<td class="text-right">
-						<span class="ap-ws-total badge badge-light">${ws.skip ? __("Skipped") : `${total} min`}</span>
+						${
+							flt(ws.hour_rate) > 0
+								? `<span style="font-weight:500;">${fmtAmt(ws.hour_rate)}</span> <span class="text-muted small">/ hr</span>`
+								: `<a href="/app/armoplast-estimation-settings" target="_blank" class="text-warning small">${__(
+										"Set in Settings"
+								  )}</a>`
+						}
 					</td>
-					<td class="text-center" style="width:60px;">
+					<td class="text-right text-muted">${
+						flt(ws.planned_hours) > 0 ? `${flt(ws.planned_hours, 2)} hrs` : "—"
+					}</td>
+					<td style="width:140px;">
+						<input type="number" step="0.1" min="0" class="form-control input-xs text-right ap-ws-hrs"
+							data-idx="${idx}" value="${entered}" ${ws.skip ? "disabled" : ""}>
+					</td>
+					<td class="text-right" style="white-space:nowrap;">
+						<span class="ap-ws-total badge badge-light">${
+							ws.skip ? __("Skipped") : `${flt(totalHrs, 2)} hrs · ${fmtAmt(rowCost)}`
+						}</span>
+					</td>
+					<td class="text-center" style="width:54px;">
 						<input type="checkbox" class="ap-ws-skip" data-idx="${idx}" ${ws.skip ? "checked" : ""}>
 					</td>
 				</tr>`;
@@ -1266,37 +1353,90 @@ class ArmoplastWorkOrderWorkspace {
 			.join("");
 
 		$wrap.html(`
-			<div class="ap-sub-heading">${__("Operations / Job Cards")}</div>
+			<div class="ap-panel-header-row" style="margin:12px 0 6px;">
+				<div class="ap-sub-heading" style="margin:0;">${__("Workstation Hours & Costing (In-House / Outsource)")}</div>
+				<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+					<button type="button" class="btn btn-xs btn-default ap-ws-swap-outsource" title="${__(
+						"Move all hours to Outsource workstation"
+					)}">${__("Use Outsource Only")}</button>
+					<a href="/app/armoplast-estimation-settings" target="_blank" class="btn btn-xs btn-default">${__(
+						"Rate Settings"
+					)}</a>
+				</div>
+			</div>
 			<div class="table-responsive">
 				<table class="table table-bordered table-condensed ap-compact-table">
 					<thead>
 						<tr>
-							<th>${__("Workstation / Job Card")}</th>
+							<th>${__("Workstation")}</th>
+							<th class="text-right">${__("Hour Cost")}</th>
 							<th class="text-right">${__("Planned")}</th>
-							<th class="text-right">${isPerUnit ? __("Per Unit (min)") : __("Total Time (min)")}</th>
-							<th class="text-right">${__("Booked Total")}</th>
+							<th class="text-right">${isPerUnit ? __("Per Unit (hrs)") : __("Total Hours (hrs)")}</th>
+							<th class="text-right">${__("Booked Hours & Cost")}</th>
 							<th class="text-center">${__("Skip")}</th>
 						</tr>
 					</thead>
 					<tbody>${rows}</tbody>
 				</table>
 			</div>
+			<div class="ap-ws-summary">
+				<span>${__("Total Time")}: <b class="ap-ws-sum-hrs">${flt(sumHrs, 2)} hrs</b></span>
+				<span>${__("Operating Cost")}: <b class="ap-ws-sum-cost">${fmtAmt(sumCost)}</b></span>
+			</div>
 		`);
 
-		$wrap.find(".ap-ws-mins").on("input", (e) => {
+		const refreshSummary = () => {
+			let tHrs = 0;
+			let tCost = 0;
+			this.workstations.forEach((ws) => {
+				if (ws.skip) return;
+				const hrs = isPerUnit
+					? flt(Math.max(flt(ws.entered_hours), 0) * producedQty, 3)
+					: flt(Math.max(flt(ws.entered_hours), 0), 3);
+				tHrs += hrs;
+				tCost += flt(hrs * flt(ws.hour_rate), 2);
+			});
+			$wrap.find(".ap-ws-sum-hrs").text(`${flt(tHrs, 2)} hrs`);
+			$wrap.find(".ap-ws-sum-cost").text(fmtAmt(tCost));
+		};
+
+		$wrap.find(".ap-ws-hrs").on("input", (e) => {
 			const idx = cint($(e.currentTarget).data("idx"));
 			const val = Math.max(flt($(e.currentTarget).val()), 0);
-			this.workstations[idx].entered_minutes = val;
-			const total = isPerUnit ? flt(val * producedQty, 2) : flt(val, 2);
+			this.workstations[idx].entered_hours = val;
+			const totalHrs = isPerUnit ? flt(val * producedQty, 3) : flt(val, 3);
+			const rowCost = flt(totalHrs * flt(this.workstations[idx].hour_rate), 2);
 			$wrap
 				.find(`tr[data-idx="${idx}"] .ap-ws-total`)
-				.text(this.workstations[idx].skip ? __("Skipped") : `${total} min`);
+				.text(
+					this.workstations[idx].skip
+						? __("Skipped")
+						: `${flt(totalHrs, 2)} hrs · ${fmtAmt(rowCost)}`
+				);
+			refreshSummary();
 			this.scheduleAutoSave();
 		});
 
 		$wrap.find(".ap-ws-skip").on("change", (e) => {
 			const idx = cint($(e.currentTarget).data("idx"));
 			this.workstations[idx].skip = $(e.currentTarget).is(":checked") ? 1 : 0;
+			this.renderWorkstationsTable();
+			this.scheduleAutoSave();
+		});
+
+		$wrap.find(".ap-ws-swap-outsource").on("click", () => {
+			const inhRow = this.workstations.find((w) => w.role === "inhouse");
+			const outRow = this.workstations.find((w) => w.role === "outsource");
+			if (!inhRow || !outRow) return;
+			const moveHrs =
+				flt(inhRow.entered_hours) > 0
+					? flt(inhRow.entered_hours)
+					: flt(outRow.entered_hours) > 0
+					? flt(outRow.entered_hours)
+					: flt(inhRow.planned_hours, 3) || 1;
+			inhRow.entered_hours = 0;
+			outRow.entered_hours = moveHrs;
+			outRow.skip = 0;
 			this.renderWorkstationsTable();
 			this.scheduleAutoSave();
 		});
@@ -1971,12 +2111,13 @@ class ArmoplastWorkOrderWorkspace {
 			frappe.msgprint(__("Produced Qty must be greater than zero."));
 			return;
 		}
-		const isPerUnit = this.timeMode === "Per Unit Time (mins × Qty)";
+		const isPerUnit = this.timeMode === "Per Unit Hours (hrs × Qty)";
 		const wsPayload = this.workstations.map((ws) => {
-			const entered = Math.max(flt(ws.entered_minutes), 0);
+			const entered = Math.max(flt(ws.entered_hours), 0);
 			return {
+				role: ws.role,
 				workstation: ws.workstation,
-				total_minutes: isPerUnit ? flt(entered * producedQty, 2) : flt(entered, 2),
+				total_hours: isPerUnit ? flt(entered * producedQty, 4) : flt(entered, 4),
 				employees: this.selectedEmployees,
 				skip: cint(ws.skip),
 			};

@@ -5,6 +5,7 @@ Runs on `after_install` and `after_migrate`; every step is idempotent.
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.utils import flt
 
 from armoplast.estimation.settings import DEFAULT_TARGET_MARGIN
 
@@ -136,6 +137,26 @@ def ensure_settings_defaults():
 		defaults["service_item_group"] = "Services"
 	if not s.default_stock_uom and frappe.db.exists("UOM", "Nos"):
 		defaults["default_stock_uom"] = "Nos"
+	for ws_field, ws_name, rate_field in (
+		("inhouse_workstation", "In House", "inhouse_hour_rate"),
+		("outsource_workstation", "Outsource", "outsource_hour_rate"),
+	):
+		if not s.get(ws_field):
+			if not frappe.db.exists("Workstation", ws_name):
+				frappe.get_doc(
+					{
+						"doctype": "Workstation",
+						"workstation_name": ws_name,
+						"production_capacity": 10,
+						"hour_rate_labour": 0.0,
+					}
+				).insert(ignore_permissions=True)
+			defaults[ws_field] = ws_name
+		target_ws = s.get(ws_field) or ws_name
+		if target_ws and flt(s.get(rate_field)) == 0:
+			existing_rate = frappe.db.get_value("Workstation", target_ws, "hour_rate") or 0
+			if existing_rate:
+				defaults[rate_field] = existing_rate
 	for k, v in defaults.items():
 		if not s.get(k):
 			s.set(k, v)

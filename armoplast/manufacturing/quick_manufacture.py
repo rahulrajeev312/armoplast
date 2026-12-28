@@ -106,6 +106,102 @@ def _resolve_completion_datetime(requested_dt, materials, default_stores, skip_t
 	return effective_dt
 
 
+def _production_workstation_config():
+	"""Return configured In-House (default) and Outsource (optional) workstations and hourly rates from Settings."""
+	from armoplast.estimation.settings import get_settings
+
+	s = get_settings()
+	inh_ws = s.get("inhouse_workstation") or ""
+	out_ws = s.get("outsource_workstation") or ""
+	if not inh_ws and frappe.db.exists("Workstation", "In House"):
+		inh_ws = "In House"
+	if not out_ws and frappe.db.exists("Workstation", "Outsource"):
+		out_ws = "Outsource"
+
+	inh_rate = flt(s.get("inhouse_hour_rate"))
+	if inh_rate <= 0 and inh_ws:
+		inh_rate = flt(frappe.get_cached_value("Workstation", inh_ws, "hour_rate"))
+
+	out_rate = flt(s.get("outsource_hour_rate"))
+	if out_rate <= 0 and out_ws:
+		out_rate = flt(frappe.get_cached_value("Workstation", out_ws, "hour_rate"))
+
+	return {
+		"inhouse": {
+			"role": "inhouse",
+			"label": _("In House"),
+			"workstation": inh_ws,
+			"hour_rate": inh_rate,
+			"is_default": 1,
+		},
+		"outsource": {
+			"role": "outsource",
+			"label": _("Outsource"),
+			"workstation": out_ws,
+			"hour_rate": out_rate,
+			"is_default": 0,
+		},
+	}
+
+
+def _sync_work_order_operation_rate(operation_id, workstation, hour_rate):
+	if not operation_id:
+		return
+	vals = {}
+	if workstation:
+		vals["workstation"] = workstation
+	if flt(hour_rate) >= 0:
+		vals["hour_rate"] = flt(hour_rate)
+	if vals:
+		frappe.db.set_value("Work Order Operation", operation_id, vals, update_modified=False)
+
+
+def _assign_open_cards_workstation(open_cards, workstation, hour_rate):
+	for c in open_cards:
+		_sync_work_order_operation_rate(c.get("operation_id"), workstation, hour_rate)
+		frappe.db.set_value(
+			"Job Card",
+			c["name"],
+			{"workstation": workstation, "hour_rate": flt(hour_rate)},
+			update_modified=False,
+		)
+
+
+def _submit_secondary_split_job_card(wo, base_card, workstation, hour_rate, mins, jc_target_end, employees):
+	if mins <= 1e-6 or not workstation:
+		return 0
+	start_dt, end_dt = qjc._slot(workstation, jc_target_end, mins, [])
+	jc = frappe.new_doc("Job Card")
+	jc.work_order = wo.name
+	jc.bom_no = wo.bom_no
+	jc.company = wo.company
+	jc.production_item = wo.production_item
+	jc.operation = base_card.get("operation")
+	jc.operation_id = base_card.get("operation_id")
+	jc.workstation = workstation
+	jc.wip_warehouse = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company)
+	jc.project = wo.project
+	jc.sequence_id = base_card.get("sequence_id")
+	jc.for_quantity = 0
+	jc.hour_rate = flt(hour_rate)
+	jc.append(
+		"time_logs",
+		{
+			"from_time": start_dt,
+			"to_time": end_dt,
+			"time_in_mins": mins,
+			"completed_qty": 0,
+		},
+	)
+	for emp in employees or []:
+		jc.append("employee", {"employee": emp})
+	jc.flags.ignore_permissions = True
+	jc.insert()
+	jc.hour_rate = flt(hour_rate)
+	jc.submit()
+	return 1
+
+
 def _default_warehouse(company, preferred, names):
 	if preferred:
 		return preferred
@@ -261,6 +357,10 @@ def get_manufacture_entry(work_order):
 	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
 	timeline = procurement.build_production_timeline(wo, mat_rows, material_requests, stock_entries, so_delivery_date)
 
+	ws_cfg = _production_workstation_config()
+	planned_minutes = sum(flt(ws.get("planned_minutes")) for ws in workstations)
+	currency = frappe.get_cached_value("Company", wo.company, "default_currency") or "AED"
+
 	return {
 		"work_order": {
 			"name": wo.name,
@@ -289,6 +389,12 @@ def get_manufacture_entry(work_order):
 			"fg_warehouse": default_fg or "",
 		},
 		"workstations": workstations,
+		"workstation_config": {
+			**ws_cfg,
+			"currency": currency,
+			"planned_minutes": round(planned_minutes, 2),
+			"planned_hours": round(planned_minutes / 60.0, 4),
+		},
 		"open_cards_count": len(open_cards),
 		"materials": mat_rows,
 		"warehouses": warehouses,
@@ -321,12 +427,14 @@ def save_production_draft(work_order, payload):
 		"finished_at": data.get("finished_at") or "",
 		"finished_at_custom": bool(data.get("finished_at_custom")),
 		"skip_transfer": cint(data.get("skip_transfer")),
-		"time_entry_mode": data.get("time_entry_mode") or "Total Batch Time (mins)",
+		"time_entry_mode": data.get("time_entry_mode") or "Total Batch Hours (hrs)",
 		"employees": [e for e in (data.get("employees") or []) if e],
 		"workstations": [
 			{
+				"role": w.get("role") or "",
 				"workstation": w.get("workstation") or "",
-				"entered_minutes": flt(w.get("entered_minutes")),
+				"entered_hours": flt(w.get("entered_hours")) if "entered_hours" in w else flt(w.get("entered_minutes")) / 60.0,
+				"entered_minutes": flt(w.get("entered_minutes")) if "entered_minutes" in w else flt(w.get("entered_hours")) * 60.0,
 				"skip": cint(w.get("skip")),
 			}
 			for w in (data.get("workstations") or [])
@@ -613,14 +721,161 @@ def complete_manufacturing(work_order, payload):
 				transfer_entry_name = te.name
 				wo.reload()
 
-		# 3. Fill & submit open Job Cards (for partial batches, split remaining qty into a follow-up Job Card so ERPNext doesn't book unproduced qty as Process Loss)
+		# 3. Fill & submit open Job Cards (supports Two-Station In-House/Outsource Hours mode & legacy per-WO-station mode)
 		jc_submitted = 0
+		manual_addl_cost = 0.0
+		manual_addl_desc = []
+		raw_ws_inputs = data.get("workstations") or []
+		two_station_mode = any(
+			(w.get("role") in ("inhouse", "outsource") or "total_hours" in w) for w in raw_ws_inputs
+		)
+		ws_cfg = _production_workstation_config()
 		open_cards = qjc._open_cards(wo.name)
 		remaining_before = max(flt(wo.qty) - flt(wo.produced_qty), 0.0)
 		is_final_batch = produced_qty >= (remaining_before - 1e-6)
-		if open_cards:
+		jc_target_end = min(finished_at, now_datetime())
+
+		if two_station_mode:
+			station_entries = []
+			for w in raw_ws_inputs:
+				role = w.get("role") or ("outsource" if w.get("workstation") == ws_cfg["outsource"]["workstation"] else "inhouse")
+				cfg_slot = ws_cfg.get(role) or ws_cfg["inhouse"]
+				ws_name = w.get("workstation") or cfg_slot["workstation"]
+				rate = flt(cfg_slot["hour_rate"])
+				if rate <= 0 and ws_name:
+					rate = flt(frappe.get_cached_value("Workstation", ws_name, "hour_rate"))
+				mins = flt(w.get("total_hours")) * 60.0 if "total_hours" in w else flt(w.get("total_minutes"))
+				station_entries.append(
+					{
+						"role": role,
+						"label": cfg_slot["label"],
+						"workstation": ws_name,
+						"hour_rate": rate,
+						"mins": max(mins, 0.0),
+						"hours": max(mins / 60.0, 0.0),
+						"employees": w.get("employees") or [],
+						"skip": cint(w.get("skip")),
+					}
+				)
+			active_entries = [e for e in station_entries if not e["skip"] and e["mins"] > 1e-6 and e["workstation"]]
+
+			if open_cards:
+				if not active_entries:
+					fallback_ws = ws_cfg["inhouse"]["workstation"] or open_cards[0].get("workstation")
+					fallback_rate = ws_cfg["inhouse"]["hour_rate"] or flt(
+						frappe.get_cached_value("Workstation", fallback_ws, "hour_rate")
+					)
+					ratio = (produced_qty / flt(wo.qty)) if flt(wo.qty) > 0 else 1.0
+					fb_mins = sum(flt(c.planned_minutes) * ratio for c in open_cards)
+					if fb_mins <= 0:
+						fb_mins = float(len(open_cards))
+					active_entries = [
+						{
+							"role": "inhouse",
+							"label": ws_cfg["inhouse"]["label"],
+							"workstation": fallback_ws,
+							"hour_rate": fallback_rate,
+							"mins": fb_mins,
+							"hours": fb_mins / 60.0,
+							"employees": raw_ws_inputs[0].get("employees") if raw_ws_inputs else [],
+							"skip": 0,
+						}
+					]
+
+				primary = active_entries[0]
+				secondary = active_entries[1] if len(active_entries) > 1 else None
+
+				pending_splits = []
+				if not is_final_batch:
+					for c in open_cards:
+						jc_doc = frappe.get_doc("Job Card", c["name"])
+						rem_after = flt(jc_doc.for_quantity) - produced_qty
+						if rem_after > 1e-6 and flt(jc_doc.total_completed_qty) == 0:
+							orig = jc_doc.as_dict()
+							orig["workstation"] = ws_cfg["inhouse"]["workstation"] or orig.get("workstation")
+							orig["hour_rate"] = ws_cfg["inhouse"]["hour_rate"] or orig.get("hour_rate")
+							pending_splits.append((orig, rem_after))
+							jc_doc.for_quantity = produced_qty
+							jc_doc.save(ignore_permissions=True)
+
+				frappe.db.delete("Job Card Scheduled Time", {"parent": ("in", [c["name"] for c in open_cards])})
+				_assign_open_cards_workstation(open_cards, primary["workstation"], primary["hour_rate"])
+
+				jc_finished_at = _safe_jc_finished_at(
+					[primary["workstation"]],
+					jc_target_end,
+					primary["mins"],
+					wo.name,
+				)
+				jc_res = qjc.apply_quick_entry(
+					wo.name,
+					{
+						"finished_at": str(jc_finished_at),
+						"submit": 1,
+						"workstations": [
+							{
+								"workstation": primary["workstation"],
+								"total_minutes": primary["mins"],
+								"employees": primary["employees"],
+								"completed_qty": produced_qty,
+								"skip": 0,
+							}
+						],
+					},
+				)
+				if jc_res.get("failed"):
+					errors = "; ".join(
+						f"{r['job_card']}: {r['message']}" for r in jc_res.get("results") or [] if r.get("status") == "Failed"
+					)
+					frappe.throw(_("Could not submit Job Cards: {0}").format(errors))
+				jc_submitted = jc_res.get("submitted") or 0
+
+				if secondary:
+					sec_end = jc_target_end
+					if secondary["workstation"] == primary["workstation"]:
+						sec_end = add_to_date(jc_finished_at, minutes=-primary["mins"])
+					jc_submitted += _submit_secondary_split_job_card(
+						wo,
+						open_cards[0],
+						secondary["workstation"],
+						secondary["hour_rate"],
+						secondary["mins"],
+						sec_end,
+						secondary["employees"],
+					)
+
+				for orig_dict, rem_after in pending_splits:
+					rem_jc = frappe.new_doc("Job Card")
+					for field in (
+						"work_order",
+						"bom_no",
+						"company",
+						"production_item",
+						"operation",
+						"operation_id",
+						"workstation",
+						"workstation_type",
+						"wip_warehouse",
+						"project",
+						"sequence_id",
+						"hour_rate",
+					):
+						if orig_dict.get(field) is not None:
+							rem_jc.set(field, orig_dict.get(field))
+					rem_jc.for_quantity = rem_after
+					rem_jc.status = "Open"
+					rem_jc.insert(ignore_permissions=True)
+
+				wo.reload()
+			else:
+				for e in active_entries:
+					cost = flt(e["hours"] * e["hour_rate"], 2)
+					if cost > 0:
+						manual_addl_cost += cost
+						manual_addl_desc.append(f"{e['workstation']}: {flt(e['hours'], 2)} hrs @ {flt(e['hour_rate'], 2)}")
+		elif open_cards:
 			ws_payload = []
-			input_ws = { (w.get("workstation") or ""): w for w in (data.get("workstations") or []) }
+			input_ws = { (w.get("workstation") or ""): w for w in raw_ws_inputs }
 			by_ws = defaultdict(list)
 			for c in open_cards:
 				by_ws[c.workstation or ""].append(c)
@@ -666,7 +921,6 @@ def complete_manufacturing(work_order, payload):
 				frappe.db.delete("Job Card Scheduled Time", {"parent": ("in", cards_to_submit)})
 
 			total_needed = sum(flt(w["total_minutes"]) for w in ws_payload if not w["skip"])
-			jc_target_end = min(finished_at, now_datetime())
 			jc_finished_at = _safe_jc_finished_at(
 				[w["workstation"] for w in ws_payload if not w["skip"]],
 				jc_target_end,
@@ -826,6 +1080,19 @@ def complete_manufacturing(work_order, payload):
 			se.append("items", row)
 
 		se.set_missing_values()
+		if manual_addl_cost > 0:
+			exp_acc = frappe.get_cached_value("Company", wo.company, "expenses_included_in_valuation") or frappe.get_cached_value(
+				"Company", wo.company, "stock_adjustment_account"
+			)
+			if exp_acc:
+				se.append(
+					"additional_costs",
+					{
+						"expense_account": exp_acc,
+						"description": ", ".join(manual_addl_desc) or _("Production Workstation Cost"),
+						"amount": manual_addl_cost,
+					},
+				)
 		se.calculate_rate_and_amount()
 		se.insert()
 		se.submit()

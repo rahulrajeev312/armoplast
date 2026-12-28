@@ -761,5 +761,114 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		receipt_dt = f"{receipt_se.posting_date} {str(receipt_se.posting_time).split('.')[0]}"
 		self.assertGreater(out["adjusted_finished_at"], receipt_dt)
 
+	def test_13_inhouse_outsource_workstations_hours_and_settings_costing(self):
+		settings = frappe.get_single("Armoplast Estimation Settings")
+		prev_inh_ws, prev_inh_rate = settings.inhouse_workstation, settings.inhouse_hour_rate
+		prev_out_ws, prev_out_rate = settings.outsource_workstation, settings.outsource_hour_rate
+		try:
+			settings.inhouse_workstation = "In House"
+			settings.inhouse_hour_rate = 60.0
+			settings.outsource_workstation = "Outsource"
+			settings.outsource_hour_rate = 110.0
+			settings.flags.ignore_permissions = True
+			settings.save()
+
+			self.assertAlmostEqual(flt(frappe.db.get_value("Workstation", "In House", "hour_rate")), 60.0, places=2)
+			self.assertAlmostEqual(flt(frappe.db.get_value("Workstation", "Outsource", "hour_rate")), 110.0, places=2)
+
+			# Case A: Split hours across both In House (1.5 hrs @ 60 = 90) and Outsource (0.5 hrs @ 110 = 55) -> 145
+			so = self._create_sales_order(qty=2, delivery_offset=5)
+			stores, _wip, fg = self._warehouses()
+			wo_items = get_work_order_items(so.name)
+			wo_items[0].update(
+				{
+					"planned_start_date": f"{today()} 08:00:00",
+					"planned_end_date": f"{add_days(today(), 1)} 18:00:00",
+					"skip_transfer": 1,
+					"source_warehouse": stores,
+					"fg_warehouse": fg,
+					"submit_work_order": 1,
+				}
+			)
+			wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+			ctx = quick_manufacture.get_manufacture_entry(wo_name)
+			cfg = ctx["workstation_config"]
+			self.assertEqual(cfg["inhouse"]["workstation"], "In House")
+			self.assertAlmostEqual(flt(cfg["inhouse"]["hour_rate"]), 60.0, places=2)
+			self.assertEqual(cfg["outsource"]["workstation"], "Outsource")
+			self.assertAlmostEqual(flt(cfg["outsource"]["hour_rate"]), 110.0, places=2)
+			self.assertAlmostEqual(flt(cfg["planned_hours"]), round(flt(cfg["planned_minutes"]) / 60.0, 4), places=3)
+
+			self._stock_items(stores, {m["item_code"]: float(m["qty"]) + 10 for m in ctx["materials"]})
+			out = quick_manufacture.complete_manufacturing(
+				wo_name,
+				json.dumps(
+					{
+						"produced_qty": 2,
+						"finished_at": str(add_to_date(now_datetime(), minutes=-2)),
+						"fg_warehouse": fg,
+						"skip_transfer": 1,
+						"workstations": [
+							{"role": "inhouse", "workstation": "In House", "total_hours": 1.5, "employees": []},
+							{"role": "outsource", "workstation": "Outsource", "total_hours": 0.5, "employees": []},
+						],
+						"materials": [
+							{"item_code": m["item_code"], "qty": float(m["qty"]), "source_warehouse": stores}
+							for m in ctx["materials"]
+						],
+					}
+				),
+			)
+			self.assertEqual(out["work_order_status"], "Completed")
+			wo = frappe.get_doc("Work Order", wo_name)
+			self.assertAlmostEqual(flt(wo.actual_operating_cost), 145.0, places=1)
+
+			# Case B: Switch exclusively to Outsource (2.0 hrs @ 110 = 220)
+			so2 = self._create_sales_order(qty=2, delivery_offset=5)
+			wo_items2 = get_work_order_items(so2.name)
+			wo_items2[0].update(
+				{
+					"planned_start_date": f"{today()} 08:00:00",
+					"planned_end_date": f"{add_days(today(), 1)} 18:00:00",
+					"skip_transfer": 1,
+					"source_warehouse": stores,
+					"fg_warehouse": fg,
+					"submit_work_order": 1,
+				}
+			)
+			wo2_name = make_work_orders(json.dumps(wo_items2), so2.name, so2.company, submit_work_order=1)[0]
+			ctx2 = quick_manufacture.get_manufacture_entry(wo2_name)
+			self._stock_items(stores, {m["item_code"]: float(m["qty"]) + 10 for m in ctx2["materials"]})
+			out2 = quick_manufacture.complete_manufacturing(
+				wo2_name,
+				json.dumps(
+					{
+						"produced_qty": 2,
+						"finished_at": str(add_to_date(now_datetime(), minutes=-1)),
+						"fg_warehouse": fg,
+						"skip_transfer": 1,
+						"workstations": [
+							{"role": "inhouse", "workstation": "In House", "total_hours": 0, "employees": []},
+							{"role": "outsource", "workstation": "Outsource", "total_hours": 2.0, "employees": []},
+						],
+						"materials": [
+							{"item_code": m["item_code"], "qty": float(m["qty"]), "source_warehouse": stores}
+							for m in ctx2["materials"]
+						],
+					}
+				),
+			)
+			self.assertEqual(out2["work_order_status"], "Completed")
+			wo2 = frappe.get_doc("Work Order", wo2_name)
+			self.assertAlmostEqual(flt(wo2.actual_operating_cost), 220.0, places=1)
+		finally:
+			s = frappe.get_single("Armoplast Estimation Settings")
+			s.inhouse_workstation = prev_inh_ws
+			s.inhouse_hour_rate = prev_inh_rate
+			s.outsource_workstation = prev_out_ws
+			s.outsource_hour_rate = prev_out_rate
+			s.flags.ignore_permissions = True
+			s.save()
+
 
 

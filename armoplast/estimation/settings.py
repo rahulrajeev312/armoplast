@@ -44,6 +44,10 @@ def get_settings():
 	s.service_rate_stale_days = cint(s.service_rate_stale_days)
 	s.overhead_on_services = cint(s.overhead_on_services)
 	s.auto_create_supplier_po = cint(s.auto_create_supplier_po)
+	s.inhouse_workstation = s.get("inhouse_workstation") or ""
+	s.inhouse_hour_rate = flt(s.get("inhouse_hour_rate"))
+	s.outsource_workstation = s.get("outsource_workstation") or ""
+	s.outsource_hour_rate = flt(s.get("outsource_hour_rate"))
 	s.quotation_validity_days = cint(s.quotation_validity_days)
 	s.include_specs_in_quote = cint(s.include_specs_in_quote)
 	s.include_internal_notes_in_quote = cint(s.include_internal_notes_in_quote)
@@ -68,6 +72,7 @@ def public_settings():
 		"item_code_series", "default_stock_uom", "bom_submit_policy", "require_operations", "scope_change_policy",
 		"quotation_validity_days", "show_currency_code", "raw_material_item_group", "service_item_group",
 		"service_rate_source", "service_rate_stale_days",
+		"inhouse_workstation", "inhouse_hour_rate", "outsource_workstation", "outsource_hour_rate",
 	]
 	out = {k: s.get(k) for k in keys}
 	out["can_override_rates"] = user_has_role(s.rate_override_role)

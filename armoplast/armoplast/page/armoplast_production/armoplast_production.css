@@ -632,13 +632,27 @@
 }
 
 .ap-mat-wh,
-.ap-mat-qty {
+.ap-mat-qty,
+.ap-ws-hrs {
 	background: var(--card-bg, #fff) !important;
 	border: 1px solid var(--border-color) !important;
 	border-radius: var(--border-radius-sm) !important;
 	height: 30px !important;
 	box-shadow: none !important;
 	line-height: 1.4 !important;
+}
+
+.ap-ws-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 16px;
+	padding: 6px 10px;
+	font-size: 12px;
+	background: var(--subtle-fg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-sm);
 }
 
 select.ap-mat-wh {
