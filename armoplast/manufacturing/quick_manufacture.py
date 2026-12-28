@@ -16,6 +16,96 @@ from frappe.utils import add_to_date, cint, flt, get_datetime, get_time, getdate
 from armoplast.manufacturing import procurement, quick_job_cards as qjc
 
 
+def _suggested_finished_at(item_wh_pairs):
+	"""Return current time or 1s after the latest positive stock receipt for these (item, warehouse) pairs."""
+	pairs = [(ic, wh) for (ic, wh) in (item_wh_pairs or []) if ic and wh]
+	now_dt = now_datetime()
+	if not pairs:
+		return now_dt.strftime("%Y-%m-%d %H:%M:%S")
+	row = frappe.db.sql(
+		"""
+		SELECT MAX(posting_datetime) AS max_dt
+		FROM `tabStock Ledger Entry`
+		WHERE is_cancelled = 0 AND actual_qty > 0
+		  AND (item_code, warehouse) IN %s
+		""",
+		(tuple(pairs),),
+		as_dict=True,
+	)
+	max_dt = row[0].max_dt if row else None
+	if max_dt:
+		after_receipt = add_to_date(get_datetime(max_dt), seconds=1)
+		if after_receipt > now_dt:
+			return after_receipt.strftime("%Y-%m-%d %H:%M:%S")
+	return now_dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _resolve_completion_datetime(requested_dt, materials, default_stores, skip_transfer, wo):
+	"""If any material is short at `requested_dt` but stocked by later receipts, advance to 1s after that receipt."""
+	effective_dt = get_datetime(requested_dt)
+	needed_by_pair = defaultdict(float)
+
+	wip_wh = None
+	already_wip = defaultdict(float)
+	if not cint(skip_transfer):
+		wip_wh = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company)
+		for r in wo.get("required_items") or []:
+			already_wip[r.item_code] += max(flt(r.transferred_qty) - flt(r.consumed_qty), 0.0)
+
+	for m in materials or []:
+		src_wh = m.get("source_warehouse") or default_stores
+		qty_needed = flt(m.get("qty"))
+		if not m.get("item_code") or qty_needed <= 0:
+			continue
+		if wip_wh and not cint(skip_transfer) and src_wh != wip_wh:
+			used_wip = min(already_wip[m.item_code], qty_needed)
+			already_wip[m.item_code] -= used_wip
+			if used_wip > 1e-6:
+				needed_by_pair[(m.item_code, wip_wh)] += used_wip
+			rem = qty_needed - used_wip
+			if rem > 1e-6 and src_wh:
+				needed_by_pair[(m.item_code, src_wh)] += rem
+		elif src_wh:
+			needed_by_pair[(m.item_code, src_wh)] += qty_needed
+
+	for (item_code, wh), req_qty in needed_by_pair.items():
+		bal_at_req = flt(
+			frappe.db.sql(
+				"""
+				SELECT COALESCE(SUM(actual_qty), 0)
+				FROM `tabStock Ledger Entry`
+				WHERE item_code = %s AND warehouse = %s
+				  AND is_cancelled = 0 AND posting_datetime <= %s
+				""",
+				(item_code, wh, effective_dt),
+			)[0][0]
+		)
+		if bal_at_req >= req_qty - 1e-6:
+			continue
+
+		later_rows = frappe.db.sql(
+			"""
+			SELECT posting_datetime, actual_qty
+			FROM `tabStock Ledger Entry`
+			WHERE item_code = %s AND warehouse = %s
+			  AND is_cancelled = 0 AND posting_datetime > %s
+			ORDER BY posting_datetime ASC, creation ASC
+			""",
+			(item_code, wh, effective_dt),
+			as_dict=True,
+		)
+		running = bal_at_req
+		for r in later_rows:
+			running += flt(r.actual_qty)
+			if running >= req_qty - 1e-6:
+				cand = add_to_date(get_datetime(r.posting_datetime), seconds=1)
+				if cand > effective_dt:
+					effective_dt = cand
+				break
+
+	return effective_dt
+
+
 def _default_warehouse(company, preferred, names):
 	if preferred:
 		return preferred
@@ -208,6 +298,9 @@ def get_manufacture_entry(work_order):
 		"timeline": timeline,
 		"draft": draft_data,
 		"now": now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
+		"suggested_finished_at": _suggested_finished_at(
+			[(m["item_code"], m["source_warehouse"]) for m in mat_rows]
+		),
 	}
 
 
@@ -226,6 +319,7 @@ def save_production_draft(work_order, payload):
 		"produced_qty": flt(data.get("produced_qty")),
 		"fg_warehouse": data.get("fg_warehouse") or "",
 		"finished_at": data.get("finished_at") or "",
+		"finished_at_custom": bool(data.get("finished_at_custom")),
 		"skip_transfer": cint(data.get("skip_transfer")),
 		"time_entry_mode": data.get("time_entry_mode") or "Total Batch Time (mins)",
 		"employees": [e for e in (data.get("employees") or []) if e],
@@ -351,6 +445,10 @@ def get_live_production_snapshot(work_order, items_warehouses=None):
 		"material_requests": material_requests,
 		"stock_entries": stock_entries,
 		"timeline": timeline,
+		"now": now_datetime().strftime("%Y-%m-%d %H:%M:%S"),
+		"suggested_finished_at": _suggested_finished_at(
+			[(p["item_code"], p["source_warehouse"]) for p in req_pairs]
+		),
 	}
 
 
@@ -415,7 +513,7 @@ def complete_manufacturing(work_order, payload):
 	if produced_qty <= 0:
 		frappe.throw(_("Produced Quantity must be greater than zero."))
 
-	finished_at = get_datetime(data.get("finished_at") or now_datetime())
+	requested_dt = get_datetime(data.get("finished_at") or now_datetime())
 	fg_warehouse = data.get("fg_warehouse") or _default_warehouse(
 		wo.company,
 		wo.fg_warehouse or frappe.db.get_single_value("Manufacturing Settings", "default_fg_warehouse"),
@@ -426,6 +524,9 @@ def complete_manufacturing(work_order, payload):
 
 	materials = [frappe._dict(m) for m in (data.get("materials") or []) if m.get("item_code") and flt(m.get("qty")) > 0]
 	default_stores = _default_warehouse(wo.company, wo.source_warehouse, ("Stores", "Raw Material"))
+	effective_skip = cint(data.get("skip_transfer")) if wo.docstatus == 0 and data.get("skip_transfer") is not None else cint(wo.skip_transfer)
+	finished_at = _resolve_completion_datetime(requested_dt, materials, default_stores, effective_skip, wo)
+	adjusted_finished_at = finished_at.strftime("%Y-%m-%d %H:%M:%S") if finished_at != requested_dt else None
 
 	sp = "armo_mfg_" + frappe.generate_hash(length=8)
 	frappe.db.savepoint(sp)
@@ -565,9 +666,10 @@ def complete_manufacturing(work_order, payload):
 				frappe.db.delete("Job Card Scheduled Time", {"parent": ("in", cards_to_submit)})
 
 			total_needed = sum(flt(w["total_minutes"]) for w in ws_payload if not w["skip"])
+			jc_target_end = min(finished_at, now_datetime())
 			jc_finished_at = _safe_jc_finished_at(
 				[w["workstation"] for w in ws_payload if not w["skip"]],
-				finished_at,
+				jc_target_end,
 				total_needed,
 				wo.name,
 			)
@@ -741,6 +843,7 @@ def complete_manufacturing(work_order, payload):
 			"stock_entry": se.name,
 			"transfer_entry": transfer_entry_name,
 			"job_cards_submitted": jc_submitted,
+			"adjusted_finished_at": adjusted_finished_at,
 		}
 	except Exception:
 		frappe.db.rollback(save_point=sp)

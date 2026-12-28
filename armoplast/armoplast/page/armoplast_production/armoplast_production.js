@@ -640,7 +640,11 @@ class ArmoplastWorkOrderWorkspace {
 				const draft = (!wo.is_closed && this.data.draft) || null;
 				this.baseProducedQty = flt(wo.remaining_qty || wo.qty || 1, 3);
 				this.producedQty = draft && flt(draft.produced_qty) > 0 ? flt(draft.produced_qty, 3) : this.baseProducedQty;
-				this.finishedAt = (draft && draft.finished_at) || frappe.datetime.now_datetime();
+				this.finishedAtCustom = Boolean(draft && draft.finished_at_custom);
+				this.finishedAt =
+					this.finishedAtCustom && draft && draft.finished_at
+						? draft.finished_at
+						: this.data.suggested_finished_at || this.data.now || frappe.datetime.now_datetime();
 				this.fgWarehouse = (draft && draft.fg_warehouse) || wo.fg_warehouse || "";
 				this.skipTransfer = draft && draft.skip_transfer !== undefined ? cint(draft.skip_transfer) : cint(wo.skip_transfer);
 				this.timeMode = (draft && draft.time_entry_mode) || "Total Batch Time (mins)";
@@ -714,6 +718,7 @@ class ArmoplastWorkOrderWorkspace {
 			produced_qty: flt(this.producedQty),
 			fg_warehouse: this.fgWarehouse || "",
 			finished_at: this.finishedAt || "",
+			finished_at_custom: Boolean(this.finishedAtCustom),
 			skip_transfer: cint(this.skipTransfer),
 			time_entry_mode: this.timeMode || "Total Batch Time (mins)",
 			employees: this.selectedEmployees || [],
@@ -846,6 +851,17 @@ class ArmoplastWorkOrderWorkspace {
 				if (wasClosed !== this.data.work_order.is_closed) {
 					this.loadFull();
 					return;
+				}
+				if (!this.finishedAtCustom) {
+					const nextDt = snap.suggested_finished_at || snap.now || frappe.datetime.now_datetime();
+					if (nextDt && nextDt !== this.finishedAt) {
+						this.finishedAt = nextDt;
+						if (this.dtCtrl) {
+							this._updatingDtCtrl = true;
+							this.dtCtrl.set_value(nextDt);
+							this._updatingDtCtrl = false;
+						}
+					}
 				}
 
 				this.renderTimeline();
@@ -1050,17 +1066,20 @@ class ArmoplastWorkOrderWorkspace {
 		});
 		fgCtrl.set_value(this.fgWarehouse);
 
-		const dtCtrl = frappe.ui.form.make_control({
+		this.dtCtrl = frappe.ui.form.make_control({
 			df: {
 				fieldtype: "Datetime",
 				fieldname: "finished_at",
 				label: __("Completion Date & Time"),
+				description: __("Auto-updates to latest stock time unless edited"),
 				default: this.finishedAt,
 				reqd: 1,
 				onchange: () => {
-					const val = dtCtrl.get_value();
+					if (this._updatingDtCtrl) return;
+					const val = this.dtCtrl.get_value();
 					if (val && val !== this.finishedAt) {
 						this.finishedAt = val;
+						this.finishedAtCustom = true;
 						this.scheduleAutoSave();
 					}
 				},
@@ -1068,7 +1087,9 @@ class ArmoplastWorkOrderWorkspace {
 			parent: this.$main.find(".ap-ctrl-dt"),
 			render_input: true,
 		});
-		dtCtrl.set_value(this.finishedAt);
+		this._updatingDtCtrl = true;
+		this.dtCtrl.set_value(this.finishedAt);
+		this._updatingDtCtrl = false;
 
 		const skipCtrl = frappe.ui.form.make_control({
 			df: {
@@ -1975,6 +1996,17 @@ class ArmoplastWorkOrderWorkspace {
 			return;
 		}
 
+		if (!this.finishedAtCustom) {
+			const nowStr = frappe.datetime.now_datetime();
+			if (!this.finishedAt || nowStr > this.finishedAt) {
+				this.finishedAt = nowStr;
+				if (this.dtCtrl) {
+					this._updatingDtCtrl = true;
+					this.dtCtrl.set_value(nowStr);
+					this._updatingDtCtrl = false;
+				}
+			}
+		}
 		this.isSubmitting = true;
 		frappe.call({
 			method: "armoplast.manufacturing.quick_manufacture.complete_manufacturing",
@@ -2013,6 +2045,11 @@ class ArmoplastWorkOrderWorkspace {
 				}
 				if (out.job_cards_submitted) {
 					links.push(`<b>${__("Job Cards Submitted")}:</b> ${cint(out.job_cards_submitted)}`);
+				}
+				if (out.adjusted_finished_at) {
+					links.push(
+						`<b>${__("Completion Time Adjusted")}:</b> ${frappe.utils.escape_html(out.adjusted_finished_at)}`
+					);
 				}
 				frappe.show_alert({
 					message: __("Production completed: {0}", [out.stock_entry]),

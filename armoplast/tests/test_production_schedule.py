@@ -697,5 +697,69 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		consumed_extra = sum(flt(d.qty) for d in se.items if d.item_code == extra_item and d.s_warehouse)
 		self.assertEqual(consumed_extra, 3.0)
 
+	def test_12_auto_adjust_completion_time_when_stock_received_later(self):
+		so = self._create_sales_order(qty=2, delivery_offset=4)
+		stores, _wip, fg = self._warehouses()
+		timed_item = "_Test Armo Timed Consumable"
+		if not frappe.db.exists("Item", timed_item):
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": timed_item,
+					"item_name": timed_item,
+					"item_group": frappe.db.get_value("Item", {"is_stock_item": 1}, "item_group") or "Raw Material",
+					"stock_uom": "Nos",
+					"is_stock_item": 1,
+				}
+			).insert(ignore_permissions=True)
+
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 08:00:00",
+				"planned_end_date": f"{add_days(today(), 1)} 18:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self.assertTrue(ctx.get("suggested_finished_at"))
+
+		# Stock BOM items + fresh timed_item at -2 mins, then submit with a stale earlier finished_at (-2 hours)
+		stock_in = {m["item_code"]: float(m["qty"]) + 5 for m in ctx["materials"]}
+		stock_in[timed_item] = 4
+		receipt_se = self._stock_items(stores, stock_in)
+		stale_dt = add_to_date(now_datetime(), hours=-2)
+
+		ws_payload = [
+			{"workstation": ws["workstation"], "total_minutes": 10, "employees": []}
+			for ws in ctx["workstations"]
+		]
+		mats_payload = [
+			{"item_code": m["item_code"], "qty": float(m["qty"]), "source_warehouse": stores}
+			for m in ctx["materials"]
+		]
+		mats_payload.append({"item_code": timed_item, "qty": 2, "source_warehouse": stores})
+		out = quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 2,
+					"finished_at": str(stale_dt),
+					"fg_warehouse": fg,
+					"skip_transfer": 1,
+					"workstations": ws_payload,
+					"materials": mats_payload,
+				}
+			),
+		)
+		self.assertEqual(out["work_order_status"], "Completed")
+		self.assertTrue(out.get("adjusted_finished_at"))
+		receipt_dt = f"{receipt_se.posting_date} {str(receipt_se.posting_time).split('.')[0]}"
+		self.assertGreater(out["adjusted_finished_at"], receipt_dt)
+
 
 
