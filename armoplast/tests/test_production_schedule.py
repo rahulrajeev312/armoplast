@@ -629,5 +629,73 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 		wo_doc.cancel()
 		self.assertEqual(frappe.db.get_value("Sales Order", so.name, "armo_wo_status"), "Work Order Not Created")
 
+	def test_11_extra_and_over_bom_raw_materials_in_wip_mode(self):
+		so = self._create_sales_order(qty=2, delivery_offset=4)
+		stores, wip, fg = self._warehouses()
+		extra_item = "_Test Armo Extra Consumable"
+		if not frappe.db.exists("Item", extra_item):
+			frappe.get_doc(
+				{
+					"doctype": "Item",
+					"item_code": extra_item,
+					"item_name": extra_item,
+					"item_group": frappe.db.get_value("Item", {"is_stock_item": 1}, "item_group") or "Raw Material",
+					"stock_uom": "Nos",
+					"is_stock_item": 1,
+				}
+			).insert(ignore_permissions=True)
+
+		wo_items = get_work_order_items(so.name)
+		wo_items[0].update(
+			{
+				"planned_start_date": f"{today()} 09:00:00",
+				"planned_end_date": f"{add_days(today(), 1)} 17:00:00",
+				"skip_transfer": 0,
+				"source_warehouse": stores,
+				"wip_warehouse": wip,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			}
+		)
+		wo_name = make_work_orders(json.dumps(wo_items), so.name, so.company, submit_work_order=1)[0]
+		ctx = quick_manufacture.get_manufacture_entry(wo_name)
+		self.assertIn(stores, ctx.get("warehouses") or [])
+
+		stock_map = {m["item_code"]: float(m["qty"]) + 10 for m in ctx["materials"]}
+		stock_map[extra_item] = 15
+		self._stock_items(stores, stock_map)
+
+		mats_payload = [
+			{
+				"item_code": m["item_code"],
+				"qty": round(float(m["qty"]) + (2.0 if idx == 0 else 0.0), 3),
+				"source_warehouse": stores,
+			}
+			for idx, m in enumerate(ctx["materials"])
+		]
+		mats_payload.append({"item_code": extra_item, "qty": 3, "source_warehouse": stores})
+
+		ws_payload = [
+			{"workstation": ws["workstation"], "total_minutes": 10, "employees": []}
+			for ws in ctx["workstations"]
+		]
+		out = quick_manufacture.complete_manufacturing(
+			wo_name,
+			json.dumps(
+				{
+					"produced_qty": 2,
+					"finished_at": str(add_to_date(now_datetime(), minutes=-1)),
+					"fg_warehouse": fg,
+					"skip_transfer": 0,
+					"workstations": ws_payload,
+					"materials": mats_payload,
+				}
+			),
+		)
+		self.assertEqual(out["work_order_status"], "Completed")
+		se = frappe.get_doc("Stock Entry", out["stock_entry"])
+		consumed_extra = sum(flt(d.qty) for d in se.items if d.item_code == extra_item and d.s_warehouse)
+		self.assertEqual(consumed_extra, 3.0)
+
 
 

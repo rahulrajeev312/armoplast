@@ -658,19 +658,25 @@ class ArmoplastWorkOrderWorkspace {
 					};
 				});
 
-				const liveAvailByItem = new Map(
-					(this.data.materials || []).map((m) => [m.item_code, flt(m.available_qty, 3)])
-				);
+				this.extraWarehouse = wo.source_warehouse || "";
+				const binByKey = new Map(Object.entries(this.data.draft_bin_qty || {}));
+				(this.data.materials || []).forEach((m) => {
+					const k = `${m.item_code}::${m.source_warehouse || wo.source_warehouse || ""}`;
+					if (!binByKey.has(k)) binByKey.set(k, flt(m.available_qty, 3));
+				});
 				if (draft && Array.isArray(draft.materials) && draft.materials.length) {
 					const liveBaseByItem = new Map((this.data.materials || []).map((m) => [m.item_code, m]));
 					this.materials = draft.materials.map((dm) => {
 						const live = liveBaseByItem.get(dm.item_code) || {};
+						const wh = dm.source_warehouse || live.source_warehouse || wo.source_warehouse || "";
+						const binKey = `${dm.item_code}::${wh}`;
 						return {
 							...live,
 							...dm,
+							source_warehouse: wh,
 							qty: flt(dm.qty, 3),
 							base_qty: flt(dm.base_qty || live.qty || dm.qty, 6),
-							available_qty: liveAvailByItem.has(dm.item_code) ? liveAvailByItem.get(dm.item_code) : 0,
+							available_qty: binByKey.has(binKey) ? flt(binByKey.get(binKey), 3) : 0,
 							edited: Boolean(dm.edited),
 							is_extra: Boolean(dm.is_extra),
 							selected: Boolean(dm.selected),
@@ -843,7 +849,7 @@ class ArmoplastWorkOrderWorkspace {
 				}
 
 				this.renderTimeline();
-				this.renderMaterialsTable();
+				this.syncMaterialsLiveUI();
 				this.renderSidebar();
 				this.updateLiveIndicator();
 
@@ -854,7 +860,7 @@ class ArmoplastWorkOrderWorkspace {
 					});
 					setTimeout(() => {
 						this.flashedItems.clear();
-						this.renderMaterialsTable();
+						this.syncMaterialsLiveUI();
 					}, 4500);
 				} else if (!silent) {
 					frappe.show_alert({ message: __("Live stock & GRN status refreshed"), indicator: "blue" });
@@ -1070,6 +1076,7 @@ class ArmoplastWorkOrderWorkspace {
 				fieldname: "skip_transfer",
 				label: __("Direct Manufacture (Stores → FG, skip WIP)"),
 				default: this.skipTransfer,
+				read_only: wo.docstatus === 1 ? 1 : 0,
 				onchange: () => {
 					const nextSkip = cint(skipCtrl.get_value());
 					if (nextSkip !== this.skipTransfer) {
@@ -1274,6 +1281,89 @@ class ArmoplastWorkOrderWorkspace {
 		});
 	}
 
+	_materialBadges(m) {
+		const avail = flt(m.available_qty, 3);
+		const used = flt(m.qty, 3);
+		const shortage = Math.max(flt(used - Math.max(avail, 0), 3), 0);
+		const isShort = shortage > 1e-6;
+		const ratio = this.baseProducedQty > 0 ? Math.max(flt(this.producedQty), 0) / this.baseProducedQty : 1;
+		const expectedBatchQty = flt(flt(m.base_qty) * ratio, 3);
+		let statusBadge = "";
+		if (m.is_extra) {
+			statusBadge = `<span class="indicator-pill purple">${__("Extra")}</span>`;
+		} else if (used > expectedBatchQty + 0.0001) {
+			statusBadge = `<span class="indicator-pill orange">${__("Over BOM")}</span>`;
+		} else if (used < expectedBatchQty - 0.0001) {
+			statusBadge = `<span class="indicator-pill green">${__("Under BOM")}</span>`;
+		}
+		const shortBadge = isShort
+			? `<span class="indicator-pill red">${__("Short {0}", [shortage])}</span>`
+			: `<span class="indicator-pill green">${__("In Stock")}</span>`;
+		return { avail, used, shortage, isShort, statusBadge, shortBadge };
+	}
+
+	syncMaterialsLiveUI() {
+		const $panel = this.$main.find(".ap-materials-panel");
+		if (!$panel.length || !$panel.find("tbody tr[data-idx]").length) {
+			this.renderMaterialsTable();
+			return;
+		}
+		this.materials.forEach((m, idx) => {
+			const $tr = $panel.find(`tr[data-idx="${idx}"]`);
+			if (!$tr.length) return;
+			const avail = flt(m.available_qty, 3);
+			const justArrived = this.flashedItems.has(m.item_code);
+			$tr.toggleClass("ap-row-flash", justArrived);
+			$tr.find(".ap-mat-stock-val").html(
+				`${avail}${
+					justArrived
+						? `<span class="badge badge-success" style="margin-left:3px;font-size:10px;">${__(
+								"Updated"
+						  )}</span>`
+						: ""
+				}`
+			);
+			this.updateMaterialsRowAndSummaryUI(idx);
+		});
+	}
+
+	updateMaterialsRowAndSummaryUI(idx) {
+		const $panel = this.$main.find(".ap-materials-panel");
+		const m = this.materials[idx];
+		if (!$panel.length || !m) return;
+		const $tr = $panel.find(`tr[data-idx="${idx}"]`);
+		const { isShort, statusBadge, shortBadge } = this._materialBadges(m);
+
+		$tr.find(".ap-mat-status-badge").html(statusBadge);
+		$tr.find(".ap-mat-short-badge").html(shortBadge);
+		$tr.find(".ap-mat-stock-val")
+			.toggleClass("text-danger", isShort)
+			.toggleClass("text-success", !isShort);
+		$tr.find(".ap-btn-single-mr")
+			.toggleClass("btn-warning", isShort)
+			.toggleClass("btn-default", !isShort);
+
+		const shortCount = this.materials.filter(
+			(row) => flt(row.qty) > Math.max(flt(row.available_qty), 0) + 1e-6
+		).length;
+		const $hdrBadge = $panel.find(".ap-mat-header-stock-badge");
+		if (shortCount > 0) {
+			$hdrBadge
+				.attr("class", "indicator-pill red ap-mat-header-stock-badge")
+				.text(__("{0} Shortage(s)", [shortCount]));
+		} else {
+			$hdrBadge
+				.attr("class", "indicator-pill green ap-mat-header-stock-badge")
+				.text(__("Stock Ready"));
+		}
+		const $selShort = $panel.find(".ap-btn-select-short");
+		if (shortCount > 0) {
+			$selShort.show().text(__("Select Shortages ({0})", [shortCount]));
+		} else {
+			$selShort.hide();
+		}
+	}
+
 	renderMaterialsTable() {
 		const esc = (v) => frappe.utils.escape_html(cstr(v || ""));
 		const wo = this.data.work_order || {};
@@ -1283,25 +1373,19 @@ class ArmoplastWorkOrderWorkspace {
 			(m) => flt(m.qty) > Math.max(flt(m.available_qty), 0) + 1e-6
 		).length;
 		const selectedCount = this.materials.filter((m) => m.selected).length;
+		const baseWarehouses = Array.isArray(this.data.warehouses) ? this.data.warehouses : [];
 
 		const rowsHtml = this.materials
 			.map((m, idx) => {
-				const avail = flt(m.available_qty, 3);
-				const used = flt(m.qty, 3);
-				const shortage = Math.max(flt(used - Math.max(avail, 0), 3), 0);
-				const isShort = shortage > 1e-6;
+				const { avail, used, isShort, statusBadge, shortBadge } = this._materialBadges(m);
 				const justArrived = this.flashedItems.has(m.item_code);
-				let statusBadge = "";
-				if (m.is_extra) {
-					statusBadge = `<span class="indicator-pill purple">${__("Extra")}</span>`;
-				} else if (used > flt(m.required_qty) - flt(m.consumed_qty) + 0.0001) {
-					statusBadge = `<span class="indicator-pill orange">${__("Over BOM")}</span>`;
-				} else if (used < flt(m.base_qty) - 0.0001) {
-					statusBadge = `<span class="indicator-pill green">${__("Under BOM")}</span>`;
-				}
-				const shortBadge = isShort
-					? `<span class="indicator-pill red">${__("Short {0}", [shortage])}</span>`
-					: `<span class="indicator-pill green">${__("In Stock")}</span>`;
+				const rowWh = m.source_warehouse || wo.source_warehouse || "";
+				const whOptions = Array.from(new Set([rowWh, ...baseWarehouses].filter(Boolean)))
+					.map(
+						(w) =>
+							`<option value="${esc(w)}" ${w === rowWh ? "selected" : ""}>${esc(w)}</option>`
+					)
+					.join("");
 
 				return `
 				<tr data-idx="${idx}" class="${justArrived ? "ap-row-flash" : ""}">
@@ -1317,26 +1401,28 @@ class ArmoplastWorkOrderWorkspace {
 							<a href="/app/item/${encodeURIComponent(m.item_code)}" target="_blank" style="font-weight:600;color:var(--text-color);">${esc(
 					m.item_name || m.item_code
 				)}</a>
-							${statusBadge}
+							<span class="ap-mat-status-badge">${statusBadge}</span>
 						</div>
 						<div class="text-muted" style="font-size:11px;">${esc(m.item_code)} · ${esc(m.stock_uom || "Nos")}</div>
 					</td>
-					<td style="min-width:150px;">
+					<td style="min-width:165px;">
 						${
 							isClosed
-								? esc(m.source_warehouse || wo.source_warehouse || "")
+								? esc(rowWh)
+								: whOptions
+								? `<select class="form-control input-xs ap-mat-wh" data-idx="${idx}">${whOptions}</select>`
 								: `<input type="text" class="form-control input-xs ap-mat-wh" data-idx="${idx}" value="${esc(
-										m.source_warehouse || wo.source_warehouse || ""
+										rowWh
 								  )}" placeholder="${__("Source Warehouse")}">`
 						}
 					</td>
 					<td class="text-right text-muted">${m.is_extra ? "—" : flt(m.required_qty, 3)}</td>
-					<td class="text-right">
-						<div class="${isShort ? "text-danger" : "text-success"}" style="font-weight:600;">
+					<td class="text-right ap-mat-stock-cell">
+						<div class="ap-mat-stock-val ${isShort ? "text-danger" : "text-success"}" style="font-weight:600;">
 							${avail}
 							${justArrived ? `<span class="badge badge-success" style="margin-left:3px;font-size:10px;">${__("Updated")}</span>` : ""}
 						</div>
-						${isClosed ? "" : `<div style="margin-top:2px;">${shortBadge}</div>`}
+						${isClosed ? "" : `<div class="ap-mat-short-badge" style="margin-top:2px;">${shortBadge}</div>`}
 					</td>
 					<td style="width:110px;">
 						${
@@ -1355,7 +1441,7 @@ class ArmoplastWorkOrderWorkspace {
 									${__("Request Purchase")}
 								</button>
 								<button type="button" class="btn btn-xs btn-default ap-mat-rm" data-idx="${idx}" title="${__(
-									"Remove"
+									"Remove from this batch"
 								)}">×</button>
 							   </td>`
 					}
@@ -1373,22 +1459,17 @@ class ArmoplastWorkOrderWorkspace {
 						isClosed
 							? ""
 							: shortCount > 0
-							? `<span class="indicator-pill red">${__("{0} Shortage(s)", [shortCount])}</span>`
-							: `<span class="indicator-pill green">${__("Stock Ready")}</span>`
+							? `<span class="indicator-pill red ap-mat-header-stock-badge">${__("{0} Shortage(s)", [shortCount])}</span>`
+							: `<span class="indicator-pill green ap-mat-header-stock-badge">${__("Stock Ready")}</span>`
 					}
 				</div>
 				${
 					isClosed
 						? ""
 						: `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-							${
-								shortCount > 0
-									? `<button type="button" class="btn btn-xs btn-default ap-btn-select-short">${__(
-											"Select Shortages ({0})",
-											[shortCount]
-									  )}</button>`
-									: ""
-							}
+							<button type="button" class="btn btn-xs btn-default ap-btn-select-short" style="${
+								shortCount > 0 ? "" : "display:none;"
+							}">${__("Select Shortages ({0})", [shortCount])}</button>
 							<button type="button" class="btn btn-xs btn-primary ap-btn-bulk-mr" ${
 								selectedCount ? "" : "disabled"
 							}>
@@ -1430,12 +1511,13 @@ class ArmoplastWorkOrderWorkspace {
 					? ""
 					: `
 				<div class="ap-add-material-row">
-					<div style="flex:2;min-width:190px;" class="ap-add-item"></div>
-					<div style="flex:1.5;min-width:160px;" class="ap-add-wh"></div>
-					<div style="width:95px;" class="ap-add-qty"></div>
-					<div style="padding-bottom:6px;">
-						<button type="button" class="btn btn-xs btn-secondary ap-add-mat-btn">+ ${__("Add Material")}</button>
+					<div style="flex:2.2;min-width:210px;" class="ap-add-item"></div>
+					<div style="flex:1.4;min-width:165px;" class="ap-add-wh"></div>
+					<div style="width:105px;" class="ap-add-qty"></div>
+					<div class="ap-add-mat-btn-wrap">
+						<button type="button" class="btn btn-sm btn-primary ap-add-mat-btn">+ ${__("Add Material")}</button>
 					</div>
+					<div class="ap-add-mat-preview"></div>
 				</div>`
 			}
 		`);
@@ -1471,17 +1553,18 @@ class ArmoplastWorkOrderWorkspace {
 		});
 
 		if (!isClosed) {
-			$panel.find(".ap-mat-qty").on("change", (e) => {
+			$panel.find(".ap-mat-qty").on("input change", (e) => {
 				const idx = cint($(e.currentTarget).data("idx"));
-				this.materials[idx].qty = Math.max(flt($(e.currentTarget).val()), 0);
+				const val = Math.max(flt($(e.currentTarget).val()), 0);
+				this.materials[idx].qty = val;
 				this.materials[idx].edited = true;
-				this.renderMaterialsTable();
+				this.updateMaterialsRowAndSummaryUI(idx);
 				this.scheduleAutoSave();
 			});
 
 			$panel.find(".ap-mat-wh").on("change", (e) => {
 				const idx = cint($(e.currentTarget).data("idx"));
-				this.materials[idx].source_warehouse = $(e.currentTarget).val().trim();
+				this.materials[idx].source_warehouse = cstr($(e.currentTarget).val()).trim();
 				this.refreshLive(true);
 				this.scheduleAutoSave();
 			});
@@ -1498,38 +1581,75 @@ class ArmoplastWorkOrderWorkspace {
 	}
 
 	initAddMaterialControls($panel, wo) {
+		const $preview = $panel.find(".ap-add-mat-preview");
+		const refreshPreview = () => {
+			const ic = itemCtrl.get_value();
+			const wh = whCtrl.get_value() || wo.source_warehouse || "";
+			this.extraWarehouse = wh;
+			if (!ic || !wh) {
+				$preview.html("");
+				return;
+			}
+			Promise.all([
+				frappe.db.get_value("Item", ic, ["item_name", "stock_uom"]),
+				frappe.db.get_value("Bin", { item_code: ic, warehouse: wh }, "actual_qty"),
+			]).then(([itemRes, binRes]) => {
+				if (itemCtrl.get_value() !== ic) return;
+				const info = (itemRes && itemRes.message) || {};
+				const stock = flt(binRes && binRes.message && binRes.message.actual_qty, 3);
+				const cls = stock > 0 ? "text-success" : "text-danger";
+				$preview.html(
+					`${frappe.utils.escape_html(info.item_name || ic)} (${frappe.utils.escape_html(
+						info.stock_uom || "Nos"
+					)}) · ${__("Available in {0}:", [frappe.utils.escape_html(wh)])} <b class="${cls}">${stock}</b>`
+				);
+			});
+		};
+
 		const itemCtrl = frappe.ui.form.make_control({
 			df: {
 				fieldtype: "Link",
 				options: "Item",
 				fieldname: "extra_item",
 				label: __("Extra Item"),
-				get_query: () => ({ filters: { is_stock_item: 1, disabled: 0 } }),
+				placeholder: __("Search item code or name..."),
+				get_query: () => ({ filters: { is_stock_item: 1, disabled: 0, has_variants: 0 } }),
+				onchange: refreshPreview,
 			},
 			parent: $panel.find(".ap-add-item"),
 			render_input: true,
 		});
+		const defaultWh = this.extraWarehouse || wo.source_warehouse || "";
 		const whCtrl = frappe.ui.form.make_control({
 			df: {
 				fieldtype: "Link",
 				options: "Warehouse",
 				fieldname: "extra_wh",
 				label: __("Warehouse"),
-				default: wo.source_warehouse,
-				get_query: () => ({ filters: { company: wo.company, is_group: 0 } }),
+				placeholder: __("Select warehouse..."),
+				default: defaultWh,
+				get_query: () => ({ filters: { company: wo.company, is_group: 0, disabled: 0 } }),
+				onchange: refreshPreview,
 			},
 			parent: $panel.find(".ap-add-wh"),
 			render_input: true,
 		});
 		const qtyCtrl = frappe.ui.form.make_control({
-			df: { fieldtype: "Float", fieldname: "extra_qty", label: __("Qty"), default: 1 },
+			df: {
+				fieldtype: "Float",
+				fieldname: "extra_qty",
+				label: __("Qty"),
+				placeholder: "1",
+				default: 1,
+			},
 			parent: $panel.find(".ap-add-qty"),
 			render_input: true,
 		});
 		itemCtrl.refresh();
 		whCtrl.refresh();
 		qtyCtrl.refresh();
-		whCtrl.set_value(wo.source_warehouse);
+		whCtrl.set_value(defaultWh);
+		qtyCtrl.set_value(1);
 
 		$panel.find(".ap-add-mat-btn").on("click", () => {
 			const item_code = itemCtrl.get_value();
@@ -1539,25 +1659,53 @@ class ArmoplastWorkOrderWorkspace {
 				frappe.msgprint(__("Select an Item to add."));
 				return;
 			}
+			if (!source_warehouse) {
+				frappe.msgprint(__("Select a Warehouse."));
+				return;
+			}
 			if (qty <= 0) {
 				frappe.msgprint(__("Quantity must be greater than zero."));
 				return;
 			}
-			frappe.db.get_value("Item", item_code, ["item_name", "stock_uom"]).then((res) => {
-				const info = res.message || {};
-				this.materials.push({
-					item_code,
-					item_name: info.item_name || item_code,
-					stock_uom: info.stock_uom || "Nos",
-					required_qty: 0,
-					available_qty: 0,
-					qty,
-					base_qty: qty,
-					source_warehouse,
-					is_extra: true,
-					edited: true,
-					selected: false,
-				});
+			this.extraWarehouse = source_warehouse;
+			Promise.all([
+				frappe.db.get_value("Item", item_code, ["item_name", "stock_uom"]),
+				frappe.db.get_value("Bin", { item_code, warehouse: source_warehouse }, "actual_qty"),
+			]).then(([itemRes, binRes]) => {
+				const info = (itemRes && itemRes.message) || {};
+				const availQty = flt(binRes && binRes.message && binRes.message.actual_qty, 3);
+				const existing = this.materials.find(
+					(m) =>
+						m.item_code === item_code &&
+						(m.source_warehouse || wo.source_warehouse || "") === source_warehouse
+				);
+				if (existing) {
+					existing.qty = flt(flt(existing.qty) + qty, 3);
+					existing.available_qty = availQty;
+					existing.edited = true;
+					frappe.show_alert({
+						message: __("Updated {0} qty to {1}", [item_code, existing.qty]),
+						indicator: "blue",
+					});
+				} else {
+					this.materials.push({
+						item_code,
+						item_name: info.item_name || item_code,
+						stock_uom: info.stock_uom || "Nos",
+						required_qty: 0,
+						available_qty: availQty,
+						qty,
+						base_qty: qty,
+						source_warehouse,
+						is_extra: true,
+						edited: true,
+						selected: flt(qty) > Math.max(availQty, 0) + 1e-6,
+					});
+					frappe.show_alert({
+						message: __("Added {0} × {1}", [qty, info.item_name || item_code]),
+						indicator: "green",
+					});
+				}
 				this.renderMaterialsTable();
 				this.refreshLive(true);
 				this.scheduleAutoSave();

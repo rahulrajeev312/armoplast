@@ -605,19 +605,102 @@
 
 .ap-compact-table {
 	font-size: 12px;
-	margin-bottom: 6px;
+	margin-bottom: 8px;
+}
+
+.ap-compact-table th {
+	white-space: nowrap;
+	vertical-align: middle !important;
+	background: var(--subtle-fg);
+	font-weight: 600;
+	font-size: 11.5px;
+}
+
+.ap-compact-table td {
+	vertical-align: middle !important;
+}
+
+.ap-compact-table .indicator-pill {
+	white-space: nowrap;
+	display: inline-flex;
+	align-items: center;
+}
+
+.ap-mat-stock-cell {
+	white-space: nowrap;
+	min-width: 96px;
+}
+
+.ap-mat-wh,
+.ap-mat-qty {
+	background: var(--card-bg, #fff) !important;
+	border: 1px solid var(--border-color) !important;
+	border-radius: var(--border-radius-sm) !important;
+	height: 30px !important;
+	box-shadow: none !important;
+	line-height: 1.4 !important;
+}
+
+select.ap-mat-wh {
+	padding: 2px 24px 2px 8px !important;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .ap-add-material-row {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 10px;
 	align-items: flex-end;
-	padding: 8px 10px;
-	margin-top: 8px;
+	padding: 12px 14px;
+	margin-top: 10px;
 	border: 1px dashed var(--border-color);
-	border-radius: var(--border-radius-sm);
+	border-radius: var(--border-radius-md);
 	background: var(--subtle-fg);
+}
+
+.ap-add-material-row .form-group,
+.ap-add-material-row .control-input-wrapper {
+	margin-bottom: 0 !important;
+}
+
+.ap-add-material-row .help-box {
+	display: none !important;
+}
+
+.ap-add-material-row .control-label {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-muted);
+	margin-bottom: 4px;
+}
+
+.ap-add-material-row input.form-control {
+	background: var(--card-bg, #fff) !important;
+	border: 1px solid var(--border-color) !important;
+	border-radius: var(--border-radius-sm) !important;
+	height: 32px !important;
+	box-shadow: none !important;
+}
+
+.ap-add-mat-btn-wrap {
+	display: flex;
+	align-items: flex-end;
+}
+
+.ap-add-mat-btn {
+	height: 32px;
+	padding: 0 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.ap-add-mat-preview {
+	flex: 1 0 100%;
+	font-size: 11.5px;
+	color: var(--text-muted);
+	min-height: 16px;
 }
 
 .ap-row-flash {

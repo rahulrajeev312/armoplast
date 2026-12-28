@@ -83,8 +83,33 @@ def get_manufacture_entry(work_order):
 	# Raw materials (scaled to remaining qty, plus current Bin stock)
 	mat_rows = []
 	raw_items = wo.get("required_items") or []
-	item_codes = list({r.item_code for r in raw_items if r.item_code})
-	wh_set = list({r.source_warehouse or default_stores for r in raw_items if (r.source_warehouse or default_stores)})
+	warehouses = frappe.get_all(
+		"Warehouse",
+		filters={"company": wo.company, "is_group": 0, "disabled": 0},
+		pluck="name",
+		order_by="name asc",
+		page_length=0,
+	)
+	raw_draft = wo.get("armo_production_draft")
+	draft_data = None
+	if raw_draft and not is_closed:
+		try:
+			draft_data = json.loads(raw_draft)
+		except Exception:
+			draft_data = None
+
+	item_codes = list(
+		{r.item_code for r in raw_items if r.item_code}
+		| {m.get("item_code") for m in ((draft_data or {}).get("materials") or []) if m and m.get("item_code")}
+	)
+	wh_set = list(
+		{r.source_warehouse or default_stores for r in raw_items if (r.source_warehouse or default_stores)}
+		| {
+			m.get("source_warehouse") or default_stores
+			for m in ((draft_data or {}).get("materials") or [])
+			if m and (m.get("source_warehouse") or default_stores)
+		}
+	)
 	bin_qty = {}
 	if item_codes and wh_set:
 		for b in frappe.get_all(
@@ -146,14 +171,6 @@ def get_manufacture_entry(work_order):
 	material_requests = procurement.get_work_order_material_requests(wo.name, wo.sales_order, item_codes)
 	timeline = procurement.build_production_timeline(wo, mat_rows, material_requests, stock_entries, so_delivery_date)
 
-	raw_draft = wo.get("armo_production_draft")
-	draft_data = None
-	if raw_draft and not is_closed:
-		try:
-			draft_data = json.loads(raw_draft)
-		except Exception:
-			draft_data = None
-
 	return {
 		"work_order": {
 			"name": wo.name,
@@ -184,6 +201,8 @@ def get_manufacture_entry(work_order):
 		"workstations": workstations,
 		"open_cards_count": len(open_cards),
 		"materials": mat_rows,
+		"warehouses": warehouses,
+		"draft_bin_qty": {f"{k[0]}::{k[1]}": v for k, v in bin_qty.items()},
 		"material_requests": material_requests,
 		"stock_entries": stock_entries,
 		"timeline": timeline,
@@ -427,33 +446,43 @@ def complete_manufacturing(work_order, payload):
 			wo.reload()
 
 		transfer_entry_name = None
-		# 2. If WIP mode (skip_transfer == 0), transfer the needed raw material quantities into WIP first
+		wip_consume_alloc = []
+		# 2. If WIP mode (skip_transfer == 0), transfer up to pending BOM qty into WIP and draw extra/over-BOM qty from source warehouse
 		if not cint(wo.skip_transfer) and materials:
 			wip_wh = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company)
 			if not wip_wh:
 				frappe.throw(_("A Work In Progress warehouse is required when Skip Transfer is disabled."))
 
-			# Calculate net remaining transferred qty already sitting in WIP for this Work Order
+			# Calculate net remaining transferred qty already sitting in WIP & pending BOM transfer capacity
 			already_transferred = defaultdict(float)
+			pending_bom_transfer = defaultdict(float)
 			for r in wo.get("required_items") or []:
 				already_transferred[r.item_code] += max(flt(r.transferred_qty) - flt(r.consumed_qty), 0.0)
+				pending_bom_transfer[r.item_code] += max(flt(r.required_qty) - flt(r.transferred_qty), 0.0)
 
 			transfer_rows = []
 			for m in materials:
 				src_wh = m.get("source_warehouse") or default_stores
 				if not src_wh:
 					frappe.throw(_("Select a source warehouse for {0}.").format(m.item_code))
+				qty_needed = flt(m.qty)
 				if src_wh == wip_wh:
+					wip_consume_alloc.append((m, wip_wh, qty_needed, 0.0, src_wh))
 					continue
-				used_from_wip = min(already_transferred[m.item_code], flt(m.qty))
+				used_from_wip = min(already_transferred[m.item_code], qty_needed)
 				already_transferred[m.item_code] -= used_from_wip
-				to_move = flt(m.qty) - used_from_wip
-				if to_move > 0:
+				rem_after_wip = qty_needed - used_from_wip
+
+				to_transfer = min(rem_after_wip, pending_bom_transfer[m.item_code])
+				pending_bom_transfer[m.item_code] -= to_transfer
+				direct_excess = max(rem_after_wip - to_transfer, 0.0)
+
+				if to_transfer > 1e-6:
 					item_stock_uom = frappe.get_cached_value("Item", m.item_code, "stock_uom")
 					transfer_rows.append(
 						{
 							"item_code": m.item_code,
-							"qty": to_move,
+							"qty": to_transfer,
 							"s_warehouse": src_wh,
 							"t_warehouse": wip_wh,
 							"uom": m.get("uom") or item_stock_uom,
@@ -461,6 +490,8 @@ def complete_manufacturing(work_order, payload):
 							"conversion_factor": flt(m.get("conversion_factor") or 1),
 						}
 					)
+				wip_consume_alloc.append((m, wip_wh, used_from_wip + to_transfer, direct_excess, src_wh))
+
 			if transfer_rows:
 				te = frappe.new_doc("Stock Entry")
 				te.purpose = "Material Transfer for Manufacture"
@@ -633,27 +664,55 @@ def complete_manufacturing(work_order, payload):
 
 		se.set("items", [])
 
-		wip_or_default = wo.wip_warehouse or qjc._fallback_wip(wo.name, wo.company) or default_stores
-		for m in materials:
-			src_wh = (
-				(m.get("source_warehouse") or default_stores)
-				if cint(wo.skip_transfer)
-				else wip_or_default
-			)
-			if not src_wh:
-				frappe.throw(_("Select a source warehouse for {0}.").format(m.item_code))
-			se.append(
-				"items",
-				{
-					"item_code": m.item_code,
-					"qty": flt(m.qty),
-					"s_warehouse": src_wh,
-					"t_warehouse": None,
-					"uom": m.get("uom") or frappe.get_cached_value("Item", m.item_code, "stock_uom"),
-					"stock_uom": frappe.get_cached_value("Item", m.item_code, "stock_uom"),
-					"conversion_factor": flt(m.get("conversion_factor") or 1),
-				},
-			)
+		if not cint(wo.skip_transfer) and wip_consume_alloc:
+			for m, wip_wh, wip_qty, direct_excess, src_wh in wip_consume_alloc:
+				stock_uom = frappe.get_cached_value("Item", m.item_code, "stock_uom")
+				uom = m.get("uom") or stock_uom
+				cf = flt(m.get("conversion_factor") or 1)
+				if wip_qty > 1e-6:
+					se.append(
+						"items",
+						{
+							"item_code": m.item_code,
+							"qty": wip_qty,
+							"s_warehouse": wip_wh,
+							"t_warehouse": None,
+							"uom": uom,
+							"stock_uom": stock_uom,
+							"conversion_factor": cf,
+						},
+					)
+				if direct_excess > 1e-6:
+					se.append(
+						"items",
+						{
+							"item_code": m.item_code,
+							"qty": direct_excess,
+							"s_warehouse": src_wh,
+							"t_warehouse": None,
+							"uom": uom,
+							"stock_uom": stock_uom,
+							"conversion_factor": cf,
+						},
+					)
+		else:
+			for m in materials:
+				src_wh = m.get("source_warehouse") or default_stores
+				if not src_wh:
+					frappe.throw(_("Select a source warehouse for {0}.").format(m.item_code))
+				stock_uom = frappe.get_cached_value("Item", m.item_code, "stock_uom")
+				se.append(
+					"items",
+					{
+						"item_code": m.item_code,
+						"qty": flt(m.qty),
+						"s_warehouse": src_wh,
+						"t_warehouse": None,
+						"uom": m.get("uom") or stock_uom,
+						"stock_uom": stock_uom,
+						"conversion_factor": flt(m.get("conversion_factor") or 1),
+					},
+				)
 
 		for row in kept_items:
 			if row.get("is_finished_item"):
