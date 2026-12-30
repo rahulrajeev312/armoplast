@@ -19,7 +19,19 @@ override_whitelisted_methods = {
 
 doc_events = {
 	"Quotation": {
-		"on_submit": "armoplast.estimation.report.stamp_submitted_on",
+		"validate": "armoplast.samples.billing.check_order_margin_coverage",
+		"before_submit": "armoplast.samples.billing.check_order_margin_coverage",
+		"on_update": "armoplast.samples.source.propagate_pipeline_links",
+		"on_submit": [
+			"armoplast.estimation.report.stamp_submitted_on",
+			"armoplast.samples.source.propagate_pipeline_links",
+			"armoplast.samples.billing.check_order_margin_coverage",
+		],
+		"before_cancel": "armoplast.estimation.generation.block_direct_quotation_cancel",
+		"on_cancel": [
+			"armoplast.samples.source.propagate_pipeline_links",
+			"armoplast.samples.billing.check_order_margin_coverage",
+		],
 	},
 	"Opportunity": {
 		"before_validate": "armoplast.estimation.requirements.opportunity_before_validate",
@@ -29,9 +41,19 @@ doc_events = {
 			"armoplast.estimation.manufacturing.pin_sales_order_boms",
 			"armoplast.overrides.sales_order.sync_sales_order_wo_status",
 		],
+		"validate": "armoplast.samples.billing.check_order_margin_coverage",
+		"before_submit": "armoplast.samples.billing.check_order_margin_coverage",
+		"on_update": "armoplast.samples.source.propagate_pipeline_links",
 		"on_submit": [
 			"armoplast.estimation.purchasing.on_sales_order_submit",
 			"armoplast.overrides.sales_order.sync_sales_order_wo_status",
+			"armoplast.samples.source.propagate_pipeline_links",
+			"armoplast.samples.billing.check_order_margin_coverage",
+		],
+		"on_cancel": [
+			"armoplast.overrides.sales_order.sync_sales_order_wo_status",
+			"armoplast.samples.source.propagate_pipeline_links",
+			"armoplast.samples.billing.check_order_margin_coverage",
 		],
 	},
 	"Work Order": {
@@ -55,15 +77,30 @@ doc_events = {
 		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
 	},
 	"Stock Entry": {
-		"on_submit": "armoplast.manufacturing.procurement.notify_production_stock_update",
-		"on_cancel": "armoplast.manufacturing.procurement.notify_production_stock_update",
+		"on_submit": [
+			"armoplast.manufacturing.procurement.notify_production_stock_update",
+			"armoplast.samples.production.sync_sample_costs",
+		],
+		"on_cancel": [
+			"armoplast.manufacturing.procurement.notify_production_stock_update",
+			"armoplast.samples.production.sync_sample_costs",
+		],
+	},
+	"Sales Invoice": {
+		"on_submit": "armoplast.samples.billing.sync_sample_invoice_status",
+		"on_cancel": "armoplast.samples.billing.sync_sample_invoice_status",
+	},
+	"Payment Entry": {
+		"on_submit": "armoplast.samples.billing.sync_sample_invoice_status",
+		"on_cancel": "armoplast.samples.billing.sync_sample_invoice_status",
 	},
 }
 
 doctype_js = {
-	"Opportunity": "public/js/opportunity.js",
-	"Quotation": "public/js/source_banner_quotation.js",
-	"Sales Order": ["public/js/sales_order_services.js", "public/js/sales_order_work_order.js"],
+	"Opportunity": ["public/js/opportunity.js", "public/js/sample_request_links.js"],
+	"Quotation": ["public/js/source_banner_quotation.js", "public/js/sample_request_links.js"],
+	"Sales Order": ["public/js/sales_order_services.js", "public/js/sales_order_work_order.js", "public/js/sample_request_links.js"],
+	"Sales Invoice": ["public/js/sample_request_links.js"],
 	"Work Order": ["public/js/work_order_quick_jobcards.js", "public/js/work_order_quick_manufacture.js"],
 	"Job Card": "public/js/work_order_quick_jobcards.js",
 	"Item": "public/js/source_banner_item.js",

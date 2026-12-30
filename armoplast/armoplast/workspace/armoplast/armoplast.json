@@ -25,7 +25,7 @@
    "label": "Purchase Orders by Status"
   }
  ],
- "content": "[{\"id\": \"ap001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Armoplast Order Flow\", \"col\": 12}}, {\"id\": \"ap002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap003\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Estimations In Progress\", \"col\": 3}}, {\"id\": \"ap004\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Quotations Awaiting Customer\", \"col\": 3}}, {\"id\": \"ap005\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Quotation Value\", \"col\": 3}}, {\"id\": \"ap006\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Sales Orders To Deliver\", \"col\": 3}}, {\"id\": \"ap007\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Work Orders In Process\", \"col\": 3}}, {\"id\": \"ap008\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Purchase Orders To Receive\", \"col\": 3}}, {\"id\": \"ap009\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Unpaid Sales Invoices\", \"col\": 3}}, {\"id\": \"ap010\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap011\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>1 \\u00b7 Opportunities</b></span><br><span class=\\\"text-muted small\\\">Capture enquiries and the custom products the customer needs</span>\", \"col\": 12}}, {\"id\": \"ap012\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Opportunity\", \"col\": 3}}, {\"id\": \"ap013\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap014\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leads\", \"col\": 3}}, {\"id\": \"ap015\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Funnel\", \"col\": 3}}, {\"id\": \"ap016\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Opportunity Pipeline\", \"col\": 6}}, {\"id\": \"ap017\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Records\", \"col\": 3}}, {\"id\": \"ap018\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Reports\", \"col\": 3}}, {\"id\": \"ap019\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap020\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>2 \\u00b7 Estimation & Quotations</b></span><br><span class=\\\"text-muted small\\\">Cost custom products, generate Items/BOMs and the draft Quotation</span>\", \"col\": 12}}, {\"id\": \"ap021\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Smart Estimation\", \"col\": 3}}, {\"id\": \"ap022\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimations\", \"col\": 3}}, {\"id\": \"ap023\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Quotations\", \"col\": 3}}, {\"id\": \"ap024\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sent Quotations\", \"col\": 3}}, {\"id\": \"ap025\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Quotations by Status\", \"col\": 6}}, {\"id\": \"ap026\", \"type\": \"card\", \"data\": {\"card_name\": \"Estimation\", \"col\": 3}}, {\"id\": \"ap027\", \"type\": \"card\", \"data\": {\"card_name\": \"Quotations\", \"col\": 3}}, {\"id\": \"ap028\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap029\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>3 \\u00b7 Sales Orders</b></span><br><span class=\\\"text-muted small\\\">Confirmed orders: track delivery, billing and what still needs producing</span>\", \"col\": 12}}, {\"id\": \"ap030\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Deliver\", \"col\": 3}}, {\"id\": \"ap031\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Bill\", \"col\": 3}}, {\"id\": \"ap032\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Orders\", \"col\": 3}}, {\"id\": \"ap033\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Order Analysis\", \"col\": 3}}, {\"id\": \"ap034\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales Orders\", \"col\": 6}}, {\"id\": \"ap035\", \"type\": \"card\", \"data\": {\"card_name\": \"Sales Order\", \"col\": 3}}, {\"id\": \"ap036\", \"type\": \"card\", \"data\": {\"card_name\": \"Customers\", \"col\": 3}}, {\"id\": \"ap037\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap038\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>4 \\u00b7 Delivery Notes & Sales Invoices</b></span><br><span class=\\\"text-muted small\\\">Ship finished goods, invoice them and collect payment</span>\", \"col\": 12}}, {\"id\": \"ap039\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Deliveries\", \"col\": 3}}, {\"id\": \"ap040\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Deliveries To Bill\", \"col\": 3}}, {\"id\": \"ap041\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unpaid Invoices\", \"col\": 3}}, {\"id\": \"ap042\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Overdue Invoices\", \"col\": 3}}, {\"id\": \"ap043\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Invoicing\", \"col\": 6}}, {\"id\": \"ap044\", \"type\": \"card\", \"data\": {\"card_name\": \"Delivery\", \"col\": 3}}, {\"id\": \"ap045\", \"type\": \"card\", \"data\": {\"card_name\": \"Invoicing & Collection\", \"col\": 3}}, {\"id\": \"ap046\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap047\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>5 \\u00b7 Purchases</b></span><br><span class=\\\"text-muted small\\\">Raw materials and external services (painting, metal parts) from suppliers</span>\", \"col\": 12}}, {\"id\": \"ap048\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Material Requests\", \"col\": 3}}, {\"id\": \"ap049\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft POs\", \"col\": 3}}, {\"id\": \"ap050\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"POs To Receive\", \"col\": 3}}, {\"id\": \"ap051\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Supplier Bills\", \"col\": 3}}, {\"id\": \"ap052\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Purchase Orders by Status\", \"col\": 6}}, {\"id\": \"ap053\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying\", \"col\": 3}}, {\"id\": \"ap054\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying Reports\", \"col\": 3}}, {\"id\": \"ap055\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap056\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>6 \\u00b7 Work Orders</b></span><br><span class=\\\"text-muted small\\\">Manufacture against the quoted BOM pinned on each Sales Order line</span>\", \"col\": 12}}, {\"id\": \"ap056a\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Production Schedule\", \"col\": 2}}, {\"id\": \"ap056b\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Production Dashboard\", \"col\": 2}}, {\"id\": \"ap057\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Work Order\", \"col\": 2}}, {\"id\": \"ap058\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Active Work Orders\", \"col\": 2}}, {\"id\": \"ap059\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Work Orders\", \"col\": 2}}, {\"id\": \"ap060\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Job Cards\", \"col\": 2}}, {\"id\": \"ap061\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Work Orders by Status\", \"col\": 6}}, {\"id\": \"ap062\", \"type\": \"card\", \"data\": {\"card_name\": \"Production\", \"col\": 3}}, {\"id\": \"ap063\", \"type\": \"card\", \"data\": {\"card_name\": \"Production Reports\", \"col\": 3}}, {\"id\": \"ap064\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap065\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Setup</b></span><br><span class=\\\"text-muted small\\\">Masters and Armoplast configuration</span>\", \"col\": 12}}, {\"id\": \"ap066\", \"type\": \"card\", \"data\": {\"card_name\": \"Armoplast Settings\", \"col\": 4}}, {\"id\": \"ap067\", \"type\": \"card\", \"data\": {\"card_name\": \"Masters\", \"col\": 4}}, {\"id\": \"ap068\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
+ "content": "[{\"id\": \"ap001\", \"type\": \"custom_block\", \"data\": {\"custom_block_name\": \"Armoplast Order Flow\", \"col\": 12}}, {\"id\": \"ap002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap003\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Estimations In Progress\", \"col\": 3}}, {\"id\": \"ap004\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Quotations Awaiting Customer\", \"col\": 3}}, {\"id\": \"ap005\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Quotation Value\", \"col\": 3}}, {\"id\": \"ap006\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Sales Orders To Deliver\", \"col\": 3}}, {\"id\": \"ap007\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Work Orders In Process\", \"col\": 3}}, {\"id\": \"ap008\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Purchase Orders To Receive\", \"col\": 3}}, {\"id\": \"ap009\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Unpaid Sales Invoices\", \"col\": 3}}, {\"id\": \"ap010\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap011\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>1 \\u00b7 Opportunities</b></span><br><span class=\\\"text-muted small\\\">Capture enquiries and the custom products the customer needs</span>\", \"col\": 12}}, {\"id\": \"ap012\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Opportunity\", \"col\": 3}}, {\"id\": \"ap013\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Opportunities\", \"col\": 3}}, {\"id\": \"ap014\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Leads\", \"col\": 3}}, {\"id\": \"ap015\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Funnel\", \"col\": 3}}, {\"id\": \"ap016\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Opportunity Pipeline\", \"col\": 6}}, {\"id\": \"ap017\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Records\", \"col\": 3}}, {\"id\": \"ap018\", \"type\": \"card\", \"data\": {\"card_name\": \"Opportunity Reports\", \"col\": 3}}, {\"id\": \"ap018a\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap018b\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Samples & Accountability</b></span><br><span class=\\\"text-muted small\\\">Track Free, Paid Separate Invoice, and Paid-in-SO samples with Salesperson budgets</span>\", \"col\": 12}}, {\"id\": \"ap018c\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sample Requests\", \"col\": 3}}, {\"id\": \"ap018d\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Salesperson Sample Plans\", \"col\": 3}}, {\"id\": \"ap018e\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sample Accountability\", \"col\": 3}}, {\"id\": \"ap018f\", \"type\": \"card\", \"data\": {\"card_name\": \"Sample Management\", \"col\": 3}}, {\"id\": \"ap019\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap020\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>2 \\u00b7 Estimation & Quotations</b></span><br><span class=\\\"text-muted small\\\">Cost custom products, generate Items/BOMs and the draft Quotation</span>\", \"col\": 12}}, {\"id\": \"ap021\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Smart Estimation\", \"col\": 3}}, {\"id\": \"ap022\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Estimations\", \"col\": 3}}, {\"id\": \"ap023\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Quotations\", \"col\": 3}}, {\"id\": \"ap024\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sent Quotations\", \"col\": 3}}, {\"id\": \"ap025\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Quotations by Status\", \"col\": 6}}, {\"id\": \"ap026\", \"type\": \"card\", \"data\": {\"card_name\": \"Estimation\", \"col\": 3}}, {\"id\": \"ap027\", \"type\": \"card\", \"data\": {\"card_name\": \"Quotations\", \"col\": 3}}, {\"id\": \"ap028\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap029\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>3 \\u00b7 Sales Orders</b></span><br><span class=\\\"text-muted small\\\">Confirmed orders: track delivery, billing and what still needs producing</span>\", \"col\": 12}}, {\"id\": \"ap030\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Deliver\", \"col\": 3}}, {\"id\": \"ap031\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"To Bill\", \"col\": 3}}, {\"id\": \"ap032\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Orders\", \"col\": 3}}, {\"id\": \"ap033\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sales Order Analysis\", \"col\": 3}}, {\"id\": \"ap034\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Sales Orders\", \"col\": 6}}, {\"id\": \"ap035\", \"type\": \"card\", \"data\": {\"card_name\": \"Sales Order\", \"col\": 3}}, {\"id\": \"ap036\", \"type\": \"card\", \"data\": {\"card_name\": \"Customers\", \"col\": 3}}, {\"id\": \"ap037\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap038\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>4 \\u00b7 Delivery Notes & Sales Invoices</b></span><br><span class=\\\"text-muted small\\\">Ship finished goods, invoice them and collect payment</span>\", \"col\": 12}}, {\"id\": \"ap039\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Deliveries\", \"col\": 3}}, {\"id\": \"ap040\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Deliveries To Bill\", \"col\": 3}}, {\"id\": \"ap041\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Unpaid Invoices\", \"col\": 3}}, {\"id\": \"ap042\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Overdue Invoices\", \"col\": 3}}, {\"id\": \"ap043\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Invoicing\", \"col\": 6}}, {\"id\": \"ap044\", \"type\": \"card\", \"data\": {\"card_name\": \"Delivery\", \"col\": 3}}, {\"id\": \"ap045\", \"type\": \"card\", \"data\": {\"card_name\": \"Invoicing & Collection\", \"col\": 3}}, {\"id\": \"ap046\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap047\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>5 \\u00b7 Purchases</b></span><br><span class=\\\"text-muted small\\\">Raw materials and external services (painting, metal parts) from suppliers</span>\", \"col\": 12}}, {\"id\": \"ap048\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Material Requests\", \"col\": 3}}, {\"id\": \"ap049\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft POs\", \"col\": 3}}, {\"id\": \"ap050\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"POs To Receive\", \"col\": 3}}, {\"id\": \"ap051\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Supplier Bills\", \"col\": 3}}, {\"id\": \"ap052\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Purchase Orders by Status\", \"col\": 6}}, {\"id\": \"ap053\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying\", \"col\": 3}}, {\"id\": \"ap054\", \"type\": \"card\", \"data\": {\"card_name\": \"Buying Reports\", \"col\": 3}}, {\"id\": \"ap055\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap056\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>6 \\u00b7 Work Orders</b></span><br><span class=\\\"text-muted small\\\">Manufacture against the quoted BOM pinned on each Sales Order line</span>\", \"col\": 12}}, {\"id\": \"ap056a\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Production Schedule\", \"col\": 2}}, {\"id\": \"ap056b\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Production Dashboard\", \"col\": 2}}, {\"id\": \"ap057\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"New Work Order\", \"col\": 2}}, {\"id\": \"ap058\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Active Work Orders\", \"col\": 2}}, {\"id\": \"ap059\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Draft Work Orders\", \"col\": 2}}, {\"id\": \"ap060\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Open Job Cards\", \"col\": 2}}, {\"id\": \"ap061\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Work Orders by Status\", \"col\": 6}}, {\"id\": \"ap062\", \"type\": \"card\", \"data\": {\"card_name\": \"Production\", \"col\": 3}}, {\"id\": \"ap063\", \"type\": \"card\", \"data\": {\"card_name\": \"Production Reports\", \"col\": 3}}, {\"id\": \"ap064\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ap065\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Setup</b></span><br><span class=\\\"text-muted small\\\">Masters and Armoplast configuration</span>\", \"col\": 12}}, {\"id\": \"ap066\", \"type\": \"card\", \"data\": {\"card_name\": \"Armoplast Settings\", \"col\": 4}}, {\"id\": \"ap067\", \"type\": \"card\", \"data\": {\"card_name\": \"Masters\", \"col\": 4}}, {\"id\": \"ap068\", \"type\": \"card\", \"data\": {\"card_name\": \"Settings\", \"col\": 4}}]",
  "creation": "2026-11-16 10:00:00.000000",
  "custom_blocks": [
   {
@@ -839,6 +839,47 @@
   {
    "hidden": 0,
    "is_query_report": 0,
+   "label": "Sample Management",
+   "link_count": 3,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Sample Requests",
+   "link_count": 0,
+   "link_to": "Armoplast Sample Request",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Salesperson Sample Plans",
+   "link_count": 0,
+   "link_to": "Armoplast Salesperson Sample Plan",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 1,
+   "label": "Sample Accountability",
+   "link_count": 0,
+   "link_to": "Salesperson Sample Accountability",
+   "link_type": "Report",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
    "label": "Settings",
    "link_count": 4,
    "onboard": 0,
@@ -889,7 +930,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-19 14:00:00.000000",
+ "modified": "2026-12-30 12:15:00.000000",
  "modified_by": "Administrator",
  "module": "Armoplast",
  "name": "Armoplast",
@@ -1167,6 +1208,33 @@
    "link_to": "Job Card",
    "stats_filter": "{\"docstatus\": 0, \"status\": [\"in\", [\"Open\", \"Work In Progress\", \"Material Transferred\", \"On Hold\"]]}",
    "type": "DocType"
+  },
+  {
+   "color": "Purple",
+   "doc_view": "List",
+   "format": "{} Active",
+   "label": "Sample Requests",
+   "link_to": "Armoplast Sample Request",
+   "stats_filter": "{\"docstatus\": 1, \"production_status\": [\"in\", [\"Approved / Queued\", \"In Production\", \"Ready\"]]}",
+   "type": "DocType"
+  },
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "format": "",
+   "label": "Salesperson Sample Plans",
+   "link_to": "Armoplast Salesperson Sample Plan",
+   "stats_filter": "",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "",
+   "format": "",
+   "label": "Sample Accountability",
+   "link_to": "Salesperson Sample Accountability",
+   "stats_filter": "",
+   "type": "Report"
   }
  ],
  "title": "Armoplast"

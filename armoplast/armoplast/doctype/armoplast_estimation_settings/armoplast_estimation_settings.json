@@ -59,7 +59,15 @@
   "inhouse_hour_rate",
   "cb_prod_ws",
   "outsource_workstation",
-  "outsource_hour_rate"
+  "outsource_hour_rate",
+  "sample_section",
+  "default_sample_service_item",
+  "default_paid_sample_rate",
+  "enable_salesperson_sample_plan",
+  "enable_sample_margin_guard",
+  "cb_sample",
+  "default_min_net_margin_after_sample",
+  "enforce_so_margin_coverage"
  ],
  "fields": [
   {
@@ -381,6 +389,62 @@
    "fieldname": "outsource_hour_rate",
    "fieldtype": "Currency",
    "label": "Outsource Hourly Cost"
+  },
+  {
+   "fieldname": "sample_section",
+   "fieldtype": "Section Break",
+   "label": "Sample Requests & Accountability"
+  },
+  {
+   "description": "Non-stock Item (Maintain Stock = No) used for Paid - Separate Invoice sample billing and Delivery Notes",
+   "fieldname": "default_sample_service_item",
+   "fieldtype": "Link",
+   "label": "Default Sample Billing Item",
+   "options": "Item"
+  },
+  {
+   "default": "0",
+   "description": "Default unit sales charge pre-filled when creating a 'Paid - Separate Invoice' Sample Request if item charge is not entered",
+   "fieldname": "default_paid_sample_rate",
+   "fieldtype": "Currency",
+   "label": "Default Paid Sample Sales Amount"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, Free samples check Salesperson Sample Plan quotas and require approval if over budget",
+   "fieldname": "enable_salesperson_sample_plan",
+   "fieldtype": "Check",
+   "label": "Enable Salesperson Sample Plan & Free Quota Checks"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, Quotations and Sales Orders evaluate whether Gross Profit covers Paid-in-SO sample costs",
+   "fieldname": "enable_sample_margin_guard",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Enable Paid-in-SO Margin Coverage Check"
+  },
+  {
+   "fieldname": "cb_sample",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "15",
+   "depends_on": "eval:doc.enable_sample_margin_guard",
+   "description": "Fallback minimum net margin % required on Quotation / Sales Order after covering sample costs",
+   "fieldname": "default_min_net_margin_after_sample",
+   "fieldtype": "Percent",
+   "hidden": 1,
+   "label": "Min Net Margin % After Sample Cost"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.enable_sample_margin_guard",
+   "description": "Block submitting a Quotation or Sales Order if Paid - In Sales Order samples cause a margin shortfall without manager approval",
+   "fieldname": "enforce_so_margin_coverage",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Enforce Margin Coverage on Quotation / Sales Order Submit"
   }
  ],
  "issingle": 1,

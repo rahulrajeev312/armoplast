@@ -1,0 +1,706 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "naming_series:",
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "title",
+  "source_doctype",
+  "source_name",
+  "sample_type",
+  "purpose",
+  "is_deductible",
+  "cb_party",
+  "party_type",
+  "party_name",
+  "customer_name",
+  "company",
+  "currency",
+  "sales_person",
+  "cb_dates",
+  "request_date",
+  "required_by",
+  "requested_by",
+  "approval_status",
+  "approved_by",
+  "approved_on",
+  "sec_pipeline",
+  "opportunity",
+  "estimation",
+  "cb_pipe2",
+  "quotation",
+  "sales_order",
+  "absorbed_in_sales_order",
+  "sec_items",
+  "items",
+  "sec_prod",
+  "production_status",
+  "maker",
+  "inhouse_hours",
+  "inhouse_rate",
+  "inhouse_cost",
+  "outsource_hours",
+  "outsource_rate",
+  "outsource_cost",
+  "hours_spent",
+  "cb_prod2",
+  "stores_warehouse",
+  "expense_account",
+  "dispatched_on",
+  "dispatch_reference",
+  "materials",
+  "sec_costs",
+  "estimated_material_cost",
+  "estimated_labour_cost",
+  "estimated_total_cost",
+  "cb_costs2",
+  "actual_material_cost",
+  "actual_labour_cost",
+  "actual_total_cost",
+  "cb_billing",
+  "customer_charge_amount",
+  "invoiced_amount",
+  "paid_amount",
+  "credited_amount",
+  "billing_status",
+  "sec_plan",
+  "salesperson_plan",
+  "over_plan_quota",
+  "plan_check_note",
+  "override_reason",
+  "sec_outcome",
+  "outcome_status",
+  "customer_feedback",
+  "notes",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "default": "ARM-SMP-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "hidden": 1,
+   "label": "Series",
+   "options": "ARM-SMP-.YYYY.-.#####",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_doctype",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source Type",
+   "options": "Opportunity\nQuotation\nSales Order",
+   "reqd": 1
+  },
+  {
+   "fieldname": "source_name",
+   "fieldtype": "Dynamic Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Source Document",
+   "options": "source_doctype",
+   "reqd": 1
+  },
+  {
+   "default": "Free",
+   "fieldname": "sample_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sample Billing Type",
+   "options": "Free\nPaid\nPaid - Deductible",
+   "reqd": 1
+  },
+  {
+   "default": "New Enquiry / Pre-Sales",
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "label": "Purpose",
+   "options": "New Enquiry / Pre-Sales\nCounter Sample / Revision\nPre-Production Approval"
+  },
+  {
+   "default": "0",
+   "description": "Synced automatically when Sample Billing Type is Paid - Deductible",
+   "fieldname": "is_deductible",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Deductible from Future Sales Order"
+  },
+  {
+   "fieldname": "cb_party",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "party_type",
+   "fieldtype": "Select",
+   "label": "Party Type",
+   "options": "\nCustomer\nLead",
+   "read_only": 1
+  },
+  {
+   "fieldname": "party_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Party",
+   "options": "party_type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Customer / Lead Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "company.default_currency",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_person",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sales Person",
+   "options": "Sales Person",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Today",
+   "fieldname": "request_date",
+   "fieldtype": "Date",
+   "label": "Request Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "required_by",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Required By",
+   "reqd": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "approval_status",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Approval Status",
+   "options": "Draft\nPending Approval\nApproved\nRejected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sec_pipeline",
+   "fieldtype": "Section Break",
+   "label": "Pipeline Links"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "opportunity",
+   "fieldtype": "Link",
+   "label": "Opportunity",
+   "options": "Opportunity",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "estimation",
+   "fieldtype": "Link",
+   "label": "Smart Estimation",
+   "options": "Armoplast Estimation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_pipe2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "quotation",
+   "fieldtype": "Link",
+   "label": "Quotation",
+   "options": "Quotation",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "sales_order",
+   "fieldtype": "Link",
+   "label": "Sales Order",
+   "options": "Sales Order",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "absorbed_in_sales_order",
+   "fieldtype": "Link",
+   "label": "Absorbed / Credited in SO",
+   "options": "Sales Order",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_items",
+   "fieldtype": "Section Break",
+   "label": "Sample Items Requested"
+  },
+  {
+   "fieldname": "items",
+   "fieldtype": "Table",
+   "label": "Sample Items",
+   "options": "Armoplast Sample Request Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sec_prod",
+   "fieldtype": "Section Break",
+   "label": "Production, Materials & Completion"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Not Started",
+   "fieldname": "production_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Production Status",
+   "options": "Not Started\nApproved / Queued\nIn Production\nReady\nCompleted\nCustomer Approved\nCustomer Rejected\nCancelled"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "maker",
+   "fieldtype": "Link",
+   "label": "Sample Maker (Employee)",
+   "options": "Employee"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "inhouse_hours",
+   "fieldtype": "Float",
+   "label": "In-House Hours"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "inhouse_rate",
+   "fieldtype": "Currency",
+   "label": "In-House Hourly Rate"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "inhouse_cost",
+   "fieldtype": "Currency",
+   "label": "In-House Labour Cost",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "outsource_hours",
+   "fieldtype": "Float",
+   "label": "Outsource Hours"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "outsource_rate",
+   "fieldtype": "Currency",
+   "label": "Outsource Hourly Rate"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "outsource_cost",
+   "fieldtype": "Currency",
+   "label": "Outsource Labour Cost",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "hours_spent",
+   "fieldtype": "Float",
+   "label": "Total Hours Spent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_prod2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "stores_warehouse",
+   "fieldtype": "Link",
+   "label": "Source Stores Warehouse",
+   "options": "Warehouse"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "expense_account",
+   "fieldtype": "Link",
+   "label": "Sample Expense Account",
+   "options": "Account"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "dispatched_on",
+   "fieldtype": "Date",
+   "label": "Completed On"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "dispatch_reference",
+   "fieldtype": "Data",
+   "label": "Delivery / Courier Ref"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "materials",
+   "fieldtype": "Table",
+   "label": "Raw Materials (Planned / Consumed)",
+   "options": "Armoplast Sample Material"
+  },
+  {
+   "fieldname": "sec_costs",
+   "fieldtype": "Section Break",
+   "label": "Costing & Billing Accountability"
+  },
+  {
+   "default": "0",
+   "fieldname": "estimated_material_cost",
+   "fieldtype": "Currency",
+   "label": "Estimated Material Cost",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "estimated_labour_cost",
+   "fieldtype": "Currency",
+   "label": "Estimated Labour Cost",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "estimated_total_cost",
+   "fieldtype": "Currency",
+   "label": "Estimated Total Cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_costs2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "actual_material_cost",
+   "fieldtype": "Currency",
+   "label": "Actual Material Cost (Stock Entries)",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "actual_labour_cost",
+   "fieldtype": "Currency",
+   "label": "Actual Labour Cost",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "actual_total_cost",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Actual Total Cost",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_billing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "customer_charge_amount",
+   "fieldtype": "Currency",
+   "label": "Customer Charge Amount",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "invoiced_amount",
+   "fieldtype": "Currency",
+   "label": "Invoiced Amount",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "paid_amount",
+   "fieldtype": "Currency",
+   "label": "Paid Amount",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "credited_amount",
+   "fieldtype": "Currency",
+   "label": "Credited Amount",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Not Applicable",
+   "fieldname": "billing_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Billing / Recovery Status",
+   "options": "Not Applicable\nWritten Off\nTo Invoice\nInvoiced\nPaid\nCredited\nCancelled",
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sec_plan",
+   "fieldtype": "Section Break",
+   "label": "Salesperson Plan & Approval Check"
+  },
+  {
+   "fieldname": "salesperson_plan",
+   "fieldtype": "Link",
+   "label": "Matched Salesperson Plan",
+   "options": "Armoplast Salesperson Sample Plan",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "over_plan_quota",
+   "fieldtype": "Check",
+   "label": "Exceeds Salesperson Quota / Limit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plan_check_note",
+   "fieldtype": "Small Text",
+   "label": "Plan Check Summary",
+   "read_only": 1
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "override_reason",
+   "fieldtype": "Small Text",
+   "label": "Manager Approval / Override Note"
+  },
+  {
+   "fieldname": "sec_outcome",
+   "fieldtype": "Section Break",
+   "label": "Customer Outcome & Notes"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "Pending",
+   "fieldname": "outcome_status",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Outcome Status",
+   "options": "Pending\nWon / Ordered\nLost\nNo Response"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "customer_feedback",
+   "fieldtype": "Small Text",
+   "label": "Customer Feedback"
+  },
+  {
+   "allow_on_submit": 1,
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Internal Instructions"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Armoplast Sample Request",
+   "print_hide": 1,
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "is_submittable": 1,
+ "links": [
+  {
+   "link_doctype": "Stock Entry",
+   "link_fieldname": "armo_sample_request"
+  },
+  {
+   "link_doctype": "Material Request",
+   "link_fieldname": "armo_sample_request"
+  },
+  {
+   "link_doctype": "Sales Invoice",
+   "link_fieldname": "armo_sample_request"
+  },
+  {
+   "link_doctype": "Delivery Note",
+   "link_fieldname": "armo_sample_request"
+  }
+ ],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Sample Request",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Armoplast Estimator",
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Armoplast Estimation Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sample Item Request Approval",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Manufacturing User",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Stock User",
+   "write": 1
+  },
+  {
+   "amend": 1,
+   "cancel": 1,
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "source_name,customer_name,sales_person,sample_type",
+ "show_name_in_global_search": 1,
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}

@@ -51,6 +51,15 @@ def get_settings():
 	s.quotation_validity_days = cint(s.quotation_validity_days)
 	s.include_specs_in_quote = cint(s.include_specs_in_quote)
 	s.include_internal_notes_in_quote = cint(s.include_internal_notes_in_quote)
+	s.default_sample_service_item = s.get("default_sample_service_item") or ""
+	s.enable_salesperson_sample_plan = cint(s.get("enable_salesperson_sample_plan", 0))
+	s.enable_sample_margin_guard = cint(s.get("enable_sample_margin_guard", 0))
+	s.default_min_net_margin_after_sample = (
+		15.0
+		if s.get("default_min_net_margin_after_sample") in (None, "")
+		else flt(s.get("default_min_net_margin_after_sample"))
+	)
+	s.enforce_so_margin_coverage = cint(s.get("enforce_so_margin_coverage", 0))
 	return s
 
 
@@ -73,6 +82,8 @@ def public_settings():
 		"quotation_validity_days", "show_currency_code", "raw_material_item_group", "service_item_group",
 		"service_rate_source", "service_rate_stale_days",
 		"inhouse_workstation", "inhouse_hour_rate", "outsource_workstation", "outsource_hour_rate",
+		"default_sample_service_item", "enable_salesperson_sample_plan", "enable_sample_margin_guard",
+		"default_min_net_margin_after_sample", "enforce_so_margin_coverage",
 	]
 	out = {k: s.get(k) for k in keys}
 	out["can_override_rates"] = user_has_role(s.rate_override_role)

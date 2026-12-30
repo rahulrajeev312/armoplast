@@ -16,8 +16,8 @@ def _week_bounds(today_date):
 
 
 @frappe.whitelist()
-def get_production_schedule(date_filter="this_week", from_date=None, to_date=None, status="open", search=None):
-	"""Return Work Orders enriched with Sales Order delivery dates and quick KPIs."""
+def get_production_schedule(date_filter="this_week", from_date=None, to_date=None, status="open", search=None, item_type="all"):
+	"""Return Work Orders (and Sample Requests) enriched with delivery dates and quick KPIs."""
 	frappe.has_permission("Work Order", "read", throw=True)
 	today_d = getdate(nowdate())
 	week_start, week_end = _week_bounds(today_d)
@@ -202,13 +202,121 @@ def get_production_schedule(date_filter="this_week", from_date=None, to_date=Non
 
 		filtered.append(item)
 
+	sample_requests = _get_sample_cards(
+		today_d, week_start, week_end, date_filter=preset, from_d=from_d, to_d=to_d, status_key=status_key, q=q
+	)
+	kpis["samples_open"] = sample_requests["open_count"]
+
+	type_key = (item_type or "all").strip().lower()
 	return {
-		"work_orders": filtered,
+		"work_orders": [] if type_key == "samples" else filtered,
+		"sample_requests": [] if type_key == "orders" else sample_requests["items"],
 		"kpis": kpis,
 		"today": str(today_d),
 		"week_start": str(week_start),
 		"week_end": str(week_end),
 	}
+
+
+def _get_sample_cards(today_d, week_start, week_end, date_filter="this_week", from_d=None, to_d=None, status_key="open", q=""):
+	if not frappe.db.table_exists("Armoplast Sample Request") or not frappe.has_permission("Armoplast Sample Request", "read"):
+		return {"items": [], "open_count": 0}
+	rows = frappe.get_list(
+		"Armoplast Sample Request",
+		filters={"docstatus": 1},
+		fields=[
+			"name", "title", "sample_type", "purpose", "source_doctype", "source_name",
+			"customer_name", "party_name", "company", "sales_person", "request_date",
+			"required_by", "production_status", "billing_status", "estimated_total_cost",
+			"actual_total_cost", "maker", "inhouse_hours", "outsource_hours", "hours_spent", "opportunity",
+			"quotation", "sales_order", "modified",
+		],
+		order_by="required_by asc, request_date asc, modified desc",
+		page_length=0,
+	)
+	sr_names = [r.name for r in rows]
+	item_titles = {}
+	if sr_names:
+		for it in frappe.get_all(
+			"Armoplast Sample Request Item",
+			filters={"parent": ("in", sr_names)},
+			fields=["parent", "sample_title", "qty", "uom"],
+			order_by="idx asc",
+			page_length=0,
+		):
+			item_titles.setdefault(it.parent, []).append(it)
+
+	open_statuses = {"Not Started", "Approved / Queued", "In Production"}
+	open_count = 0
+	out = []
+	for r in rows:
+		prod_status = r.production_status or "Approved / Queued"
+		needs_billing = bool(
+			r.sample_type in ("Paid", "Paid - Deductible", "Paid - Separate Invoice")
+			and (r.billing_status or "To Invoice") == "To Invoice"
+		)
+		is_open = prod_status in open_statuses or needs_billing
+		if is_open:
+			open_count += 1
+		req_d = getdate(r.required_by) if r.required_by else getdate(r.request_date)
+		is_overdue = bool((prod_status in open_statuses) and r.required_by and getdate(r.required_by) < today_d)
+
+		if status_key == "open" and not is_open:
+			continue
+		elif status_key == "in_process" and r.production_status != "In Production":
+			continue
+		elif status_key == "completed" and (r.production_status not in ("Ready", "Completed", "Dispatched", "Customer Approved") or needs_billing):
+			continue
+		elif status_key == "draft":
+			continue
+
+		if date_filter == "today" and req_d != today_d:
+			continue
+		elif date_filter == "this_week" and not (week_start <= req_d <= week_end):
+			continue
+		elif date_filter == "upcoming" and req_d <= week_end:
+			continue
+		elif date_filter == "overdue" and not is_overdue:
+			continue
+		elif date_filter == "unscheduled" and r.required_by:
+			continue
+		elif date_filter == "custom":
+			if from_d and req_d < from_d:
+				continue
+			if to_d and req_d > to_d:
+				continue
+
+		sr_items = item_titles.get(r.name, [])
+		summary = ", ".join(f"{it.sample_title} ({flt(it.qty)} {it.uom or ''})" for it in sr_items[:3])
+		if q:
+			hay = f"{r.name} {r.title} {r.customer_name} {r.sales_person} {r.source_name} {summary}".lower()
+			if q not in hay:
+				continue
+
+		out.append({
+			"is_sample": 1,
+			"name": r.name,
+			"title": r.title,
+			"sample_type": r.sample_type,
+			"purpose": r.purpose,
+			"source_doctype": r.source_doctype,
+			"source_name": r.source_name,
+			"customer_name": r.customer_name or r.party_name or "",
+			"company": r.company,
+			"sales_person": r.sales_person,
+			"request_date": str(r.request_date or ""),
+			"required_by": str(r.required_by or ""),
+			"planned_date_key": str(req_d) if req_d else "",
+			"production_status": r.production_status or "Approved / Queued",
+			"billing_status": r.billing_status or "",
+			"estimated_total_cost": flt(r.estimated_total_cost),
+			"actual_total_cost": flt(r.actual_total_cost),
+			"hours_spent": flt(r.hours_spent),
+			"item_summary": summary or r.title,
+			"is_overdue": is_overdue,
+			"is_open": is_open,
+		})
+	return {"items": out, "open_count": open_count}
 
 
 @frappe.whitelist(methods=["POST"])

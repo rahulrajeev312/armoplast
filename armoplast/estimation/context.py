@@ -81,4 +81,14 @@ def get_opportunity_context(opportunity):
 		)
 	if opp.status in ("Lost", "Closed", "Converted"):
 		ctx.warnings.append(_("Opportunity status is {0}").format(opp.status))
+	if frappe.has_permission("Armoplast Estimation", "read"):
+		existing = frappe.db.get_value(
+			"Armoplast Estimation",
+			{"opportunity": opp.name, "status": "Generated"},
+			["name", "quotation"],
+			as_dict=True,
+			order_by="modified desc",
+		)
+		if existing:
+			ctx.generated_estimation = existing
 	return ctx

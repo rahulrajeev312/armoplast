@@ -5,7 +5,7 @@
 
 .ap-prod-kpis {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(5, minmax(0, 1fr));
 	gap: 12px;
 	margin-bottom: 14px;
 }
@@ -52,6 +52,30 @@
 
 .ap-kpi-card.tone-blue .ap-kpi-value {
 	color: var(--primary);
+}
+
+.ap-kpi-card.tone-purple .ap-kpi-value {
+	color: #7c3aed;
+}
+
+.ap-sample-badge {
+	display: inline-block;
+	padding: 2px 7px;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	border-radius: 999px;
+	background: rgba(124, 58, 237, 0.14);
+	color: #7c3aed;
+}
+
+.ap-prod-card.is-sample-card {
+	border-left: 3px solid #7c3aed;
+}
+
+.indicator-pill.purple {
+	background: rgba(124, 58, 237, 0.12);
+	color: #7c3aed;
 }
 
 .ap-prod-toolbar {

@@ -277,6 +277,7 @@ class ArmoEstimationPage {
 		this.btn_add = this.page.add_button(__("Add Product"), () => this.open_editor(), { icon: "add" });
 		this.btn_save = this.page.add_button(__("Save Draft"), () => this.save_draft());
 		this.btn_validate = this.page.add_button(__("Validate"), () => this.validate());
+		this.btn_revise = this.page.add_button(__("New Revision"), () => this.new_revision());
 		this.page.add_menu_item(__("Add from Template / Past Product"), () => this.open_sources());
 		this.page.add_menu_item(__("New Estimation"), () => this.confirm_discard(() => frappe.set_route("smart-estimation")));
 		this.page.add_menu_item(__("New Revision"), () => this.new_revision());
@@ -452,6 +453,7 @@ class ArmoEstimationPage {
 		this.btn_add.toggle(!locked);
 		this.btn_save.toggle(!locked);
 		this.btn_validate.toggle(!locked);
+		this.btn_revise && this.btn_revise.toggle(d.status === "Generated");
 		this.page.set_primary_action(
 			locked ? __("View Generated Documents") : __("Generate Items, BOMs & Draft Quotation"),
 			() => (locked ? this.show_links() : this.generate())
@@ -508,7 +510,16 @@ class ArmoEstimationPage {
 			});
 		});
 		this.render_requirements();
-		this.$root.find(".armo-alerts").html((c.warnings || []).map((w) => `<div class="armo-alert">${esc(w)}</div>`).join(""));
+		const warnings = [...(c.warnings || [])];
+		let extra_alert = "";
+		if (!d.name && c.generated_estimation) {
+			const ge = c.generated_estimation;
+			extra_alert = `<div class="armo-alert">${__(
+				"Opportunity already has Generated Estimation {0}{1}. To revise and cancel & amend that Quotation, open it and click <b>New Revision</b>.",
+				[`<a href="/app/smart-estimation/${encodeURIComponent(ge.name)}">${esc(ge.name)}</a>`, ge.quotation ? ` (${esc(ge.quotation)})` : ""]
+			)}</div>`;
+		}
+		this.$root.find(".armo-alerts").html(extra_alert + warnings.map((w) => `<div class="armo-alert">${esc(w)}</div>`).join(""));
 		const notes = (c.notes || []).map((n) => `<li>${esc(n.note)} <span class="armo-muted">— ${esc(n.added_by || "")}</span></li>`).join("");
 		const items = (c.enquiry_items || []).map((i) => `<li>${esc(i.item_name || i.item_code)} × ${esc(i.qty)} ${esc(i.uom || "")}</li>`).join("");
 		const files = (c.attachments || []).map((f) => `<li><a href="${esc(f.file_url)}" target="_blank" rel="noopener">${esc(f.file_name)}</a>${f.is_private ? ` <span class="armo-muted">(${__("private")})</span>` : ""}</li>`).join("");
@@ -1088,6 +1099,10 @@ class ArmoEstimationPage {
 					return frappe.msgprint({ title: __("Not permitted"), indicator: "red",
 						message: __("You need permission for: {0}", [pv.missing_permissions.join(", ")]) });
 				}
+				if (pv.quotation && pv.quotation.blocked) {
+					return frappe.msgprint({ title: __("Quotation Already Ordered"), indicator: "orange",
+						message: esc(pv.quotation.reason || "") });
+				}
 				const blocked = pv.lines.filter((l) => l.status !== "Ready");
 				if (blocked.length) {
 					this.doc.messages = pv.messages;
@@ -1151,7 +1166,20 @@ class ArmoEstimationPage {
 		if (this.doc.status !== "Generated") {
 			return frappe.msgprint(__("Only a generated estimation can be revised. Drafts can be edited directly."));
 		}
-		const q = this.doc.quotation;
+		if (this.doc.is_quotation_ordered) {
+			const q = this.doc.active_quotation || this.doc.quotation;
+			const qLink = q ? `<a href="/app/quotation/${encodeURIComponent(q)}">${esc(q)}</a>` : "";
+			const sos = (this.doc.ordered_sales_orders || []).map((s) => `<a href="/app/sales-order/${encodeURIComponent(s)}">${esc(s)}</a>`).join(", ");
+			return frappe.msgprint({
+				title: __("Quotation Already Ordered"),
+				indicator: "orange",
+				message: __("Revision is not possible because Quotation {0} is already ordered{1}. Please cancel the Sales Order first.", [
+					qLink || "—",
+					sos ? ` (${sos})` : "",
+				]),
+			});
+		}
+		const q = this.doc.active_quotation || this.doc.quotation;
 		frappe.confirm(__("Create revision {0}? This estimation will be marked Revised. When you generate the revision, Quotation {1} is updated if it is still a draft, or cancelled and amended if it was submitted. BOMs already in use are never changed.", [(this.doc.revision || 1) + 1, q || "—"]), () => {
 			armo_call("create_new_estimation_revision", { name: this.doc.name }, { freeze: true }).then((doc) => {
 				ArmoNotify.show(__("Revision {0} created", [doc.name]), "success");

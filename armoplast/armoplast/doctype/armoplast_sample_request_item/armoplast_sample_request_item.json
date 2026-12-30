@@ -1,0 +1,125 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "sample_title",
+  "qty",
+  "uom",
+  "quoted_sample_price",
+  "estimated_cost",
+  "cb_ref",
+  "reference_item_code",
+  "reference_item_name",
+  "target_selling_price",
+  "source_row_id",
+  "sec_spec",
+  "sample_spec",
+  "image"
+ ],
+ "fields": [
+  {
+   "columns": 3,
+   "fieldname": "sample_title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Sample Item / Description",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "default": "1",
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Sample Qty",
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "default": "Nos",
+   "fieldname": "uom",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "UOM",
+   "options": "UOM"
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "description": "Charge to customer when Sample Type is Paid - Separate Invoice",
+   "fieldname": "quoted_sample_price",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Customer Charge"
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "fieldname": "estimated_cost",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Estimated Cost"
+  },
+  {
+   "fieldname": "cb_ref",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reference_item_code",
+   "fieldtype": "Link",
+   "label": "Reference Order/Quote Item",
+   "options": "Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reference_item_name",
+   "fieldtype": "Data",
+   "label": "Reference Item Name",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "target_selling_price",
+   "fieldtype": "Currency",
+   "label": "Reference Order Unit Price",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_row_id",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Source Row ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_spec",
+   "fieldtype": "Section Break",
+   "label": "Sample Size / Specification (if different from main order)"
+  },
+  {
+   "fieldname": "sample_spec",
+   "fieldtype": "Small Text",
+   "label": "Sample Size, Material & Finish Notes"
+  },
+  {
+   "fieldname": "image",
+   "fieldtype": "Attach Image",
+   "label": "Reference Image"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Sample Request Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

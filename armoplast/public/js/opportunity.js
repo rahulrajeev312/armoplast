@@ -19,8 +19,11 @@ frappe.ui.form.on("Opportunity", {
 			armo_req_summary(frm);
 			if (frm.is_new() || !frappe.model.can_read("Armoplast Estimation")) return;
 			const open = frm.__armo.open_estimation;
-			frm.add_custom_button(open ? __("Open Smart Estimation") : __("Smart Estimation"), () => {
-				if (open) return frappe.set_route("smart-estimation", open);
+			const generated = frm.__armo.generated_estimation;
+			const target = open || generated;
+			const label = open ? __("Open Smart Estimation") : generated ? __("Open / Revise Smart Estimation") : __("Smart Estimation");
+			frm.add_custom_button(label, () => {
+				if (target) return frappe.set_route("smart-estimation", target);
 				frappe.route_options = { opportunity: frm.doc.name };
 				frappe.set_route("smart-estimation");
 			}, __("Create"));

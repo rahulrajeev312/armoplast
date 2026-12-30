@@ -870,5 +870,74 @@ class TestProductionScheduleAndQuickManufacture(ArmoplastTestBase):
 			s.flags.ignore_permissions = True
 			s.save()
 
+	def test_14_production_sheet_print_and_consolidated_operations(self):
+		from armoplast.manufacturing import print_sheet
+
+		so = self._create_sales_order(qty=2, delivery_offset=5)
+		# Append a second line on same SO so we test 2 Work Orders consolidating the same operation
+		est2 = self.save(self.walnut_payload(quote_qty=3, target_margin=30))
+		gen2 = self.generate(est2["name"])
+		q2 = frappe.get_doc("Quotation", gen2["quotation"])
+		q2.submit()
+		so_item = q2.items[0]
+
+		so_draft = frappe.new_doc("Sales Order")
+		so_draft.customer = so.customer
+		so_draft.company = so.company
+		so_draft.delivery_date = add_days(today(), 5)
+		so_draft.armo_source_estimation = so.armo_source_estimation
+		so_draft.append("items", {
+			"item_code": so.items[0].item_code,
+			"qty": 2,
+			"rate": so.items[0].rate,
+			"delivery_date": add_days(today(), 5),
+			"prevdoc_docname": so.items[0].prevdoc_docname,
+		})
+		so_draft.append("items", {
+			"item_code": so_item.item_code,
+			"qty": 3,
+			"rate": so_item.rate,
+			"delivery_date": add_days(today(), 5),
+			"prevdoc_docname": q2.name,
+		})
+		so_draft.insert(ignore_permissions=True)
+		so_draft.submit()
+
+		stores, _wip, fg = self._warehouses()
+		wo_items = get_work_order_items(so_draft.name)
+		self.assertEqual(len(wo_items), 2)
+		for row in wo_items:
+			row.update({
+				"planned_start_date": f"{today()} 08:00:00",
+				"planned_end_date": f"{add_days(today(), 2)} 18:00:00",
+				"skip_transfer": 1,
+				"source_warehouse": stores,
+				"fg_warehouse": fg,
+				"submit_work_order": 1,
+			})
+		wos = make_work_orders(json.dumps(wo_items), so_draft.name, so_draft.company, submit_work_order=1)
+		self.assertEqual(len(wos), 2)
+
+		ctx = print_sheet.get_production_print_context(wos[0], scope="sales_order")
+		self.assertEqual(ctx["facts"]["sales_order"], so_draft.name)
+		self.assertEqual(ctx["facts"]["estimation"], so_draft.armo_source_estimation)
+		self.assertEqual(len(ctx["items"]), 2)
+		self.assertTrue(len(ctx["items"][0]["raw_materials"]) > 0)
+
+		# Verify same operation appearing on both items is consolidated into single row with combined time
+		op_names = [o["operation"] for o in ctx["operations_summary"]]
+		self.assertEqual(len(op_names), len(set(op_names)))
+		single_wo_ctx = print_sheet.get_production_print_context(wos[0], scope="work_order")
+		self.assertEqual(len(single_wo_ctx["items"]), 1)
+		self.assertGreater(ctx["total_planned_mins"], single_wo_ctx["total_planned_mins"])
+
+		# Verify HTML view & PDF bytes
+		resp_html = print_sheet.production_print_view(work_order=wos[0], scope="sales_order", download_pdf=0)
+		self.assertIn(so_draft.name, resp_html.get_data(as_text=True))
+		print_sheet.production_print_view(work_order=wos[0], scope="sales_order", download_pdf=1)
+		pdf_bytes = frappe.local.response.get("filecontent") or b""
+		self.assertTrue(pdf_bytes.startswith(b"%PDF"))
+
+
 
 

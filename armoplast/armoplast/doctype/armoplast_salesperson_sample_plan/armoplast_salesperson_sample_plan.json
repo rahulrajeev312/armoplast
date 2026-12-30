@@ -1,0 +1,201 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:SMP-PLAN-{sales_person}-{from_date}-{####}",
+ "creation": "2026-12-30 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "sales_person",
+  "company",
+  "period_type",
+  "cb_dates",
+  "from_date",
+  "to_date",
+  "currency",
+  "sec_quotas",
+  "max_free_samples",
+  "free_sample_budget",
+  "max_cost_per_free_sample",
+  "cb_guardrails",
+  "min_net_margin_percent",
+  "require_approval_over_budget",
+  "notes"
+ ],
+ "fields": [
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "sales_person",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Sales Person",
+   "options": "Sales Person",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "default": "Monthly",
+   "fieldname": "period_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Period Type",
+   "options": "Monthly\nQuarterly\nAnnual\nCustom"
+  },
+  {
+   "fieldname": "cb_dates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "To Date",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "company.default_currency",
+   "fieldname": "currency",
+   "fieldtype": "Link",
+   "label": "Currency",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec_quotas",
+   "fieldtype": "Section Break",
+   "label": "Free Sample Quotas & Order Margin Guardrails"
+  },
+  {
+   "default": "0",
+   "description": "0 = no count cap; > 0 caps Free samples in this period before requiring manager approval",
+   "fieldname": "max_free_samples",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Max Free Samples (Count)"
+  },
+  {
+   "default": "0",
+   "description": "Total allowed Free sample cost in this period (0 = no budget cap)",
+   "fieldname": "free_sample_budget",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Free Sample Budget"
+  },
+  {
+   "default": "0",
+   "description": "Single Free sample cost above this threshold requires manager approval (0 = no limit)",
+   "fieldname": "max_cost_per_free_sample",
+   "fieldtype": "Currency",
+   "label": "Max Cost per Free Sample"
+  },
+  {
+   "fieldname": "cb_guardrails",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "15",
+   "description": "Minimum net margin % required on Quotation / Sales Order after absorbing Paid - In Sales Order sample costs",
+   "fieldname": "min_net_margin_percent",
+   "fieldtype": "Percent",
+   "label": "Min Net Margin % After Sample Cost"
+  },
+  {
+   "default": "1",
+   "fieldname": "require_approval_over_budget",
+   "fieldtype": "Check",
+   "label": "Require Approval When Over Quota / Budget"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Plan Notes"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-30 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Armoplast",
+ "name": "Armoplast Salesperson Sample Plan",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Sales User"
+  },
+  {
+   "read": 1,
+   "role": "Armoplast Estimator"
+  },
+  {
+   "read": 1,
+   "role": "Manufacturing User"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Armoplast Estimation Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sample Item Request Approval",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

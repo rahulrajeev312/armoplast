@@ -504,21 +504,38 @@ def serialize(doc, messages=None, settings=None):
 	data["revision_chain"] = revision_chain(doc)
 	data["can_generate"] = doc.status not in LOCKED_STATUSES and bool(doc.products) and all(p.line_status == "Ready" for p in doc.products)
 	data["locked"] = doc.status in LOCKED_STATUSES
+	if doc.status == "Generated" and doc.quotation:
+		from armoplast.estimation.generation import ordered_quotation_info
+
+		tip, sos, is_ordered = ordered_quotation_info(doc.quotation)
+		data["active_quotation"] = tip
+		data["ordered_sales_orders"] = sos
+		data["is_quotation_ordered"] = is_ordered
 	return data
 
 
 # --------------------------------------------------------------------------- revisions
 def create_revision(name):
 	from armoplast.estimation.audit import log_event
+	from armoplast.estimation.generation import ordered_quotation_info
 
 	src = frappe.get_doc(DOCTYPE, name)
 	src.check_permission("write")
 	if src.status != "Generated":
 		frappe.throw(_("Only a generated estimation can be revised – edit the draft directly instead"))
-	new = frappe.copy_doc(src)
+	tip, sos, is_ordered = ordered_quotation_info(src.quotation)
+	if is_ordered:
+		so_label = ", ".join(sos) if sos else _("Ordered")
+		frappe.throw(
+			_("Quotation {0} is already ordered ({1}). Revision is not possible — please cancel the Sales Order first.").format(tip, so_label),
+			frappe.ValidationError,
+			title=_("Quotation Already Ordered"),
+		)
+	new = frappe.copy_doc(src, ignore_no_copy=False)
 	new.status = "Draft"
 	new.revision = cint(src.revision) + 1
 	new.previous_revision = src.name
+	new.quotation = new.generated_by = new.generated_on = new.idempotency_key = new.generation_summary = None
 	new.valid_till = None  # re-filled from settings: a revised quote gets a fresh validity period
 	for p in new.products:
 		p.prev_item_code = p.item_code

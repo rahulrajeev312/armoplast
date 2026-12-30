@@ -9,7 +9,7 @@ from frappe.utils import flt
 
 from armoplast.estimation.settings import DEFAULT_TARGET_MARGIN
 
-ROLES = ("Armoplast Estimator", "Armoplast Estimation Manager")
+ROLES = ("Armoplast Estimator", "Armoplast Estimation Manager", "Sample Item Request Approval")
 ROLE_PROFILE = "Armoplast Estimator Profile"
 # what an estimator needs to also *generate* (create Item, BOM, Quotation) with standard ERPNext roles
 PROFILE_ROLES = ("Armoplast Estimator", "Sales User", "Item Manager", "Manufacturing User", "Stock User")
@@ -51,6 +51,8 @@ def custom_field_definitions():
 				"options": "<div class='text-muted small'>Loading product requirements…</div>"},
 			{"fieldname": "armo_requirements", "fieldtype": "Table", "options": "Armoplast Opportunity Requirement", "label": "Product Requirements",
 				"insert_after": "armo_req_help", "no_copy": 0},
+			{"fieldname": "armo_sample_count", "fieldtype": "Int", "label": "Sample Requests", "insert_after": "armo_requirements", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_cost_total", "fieldtype": "Currency", "label": "Total Sample Cost", "insert_after": "armo_sample_count", **_ro(no_copy=1)},
 		],
 		"BOM Item": [
 			{"fieldname": "armo_supplier", "fieldtype": "Link", "options": "Supplier", "label": "Service Supplier",
@@ -69,6 +71,13 @@ def custom_field_definitions():
 			# when the Quotation was submitted (used by the pipeline report); not copied to amendments or duplicates
 			{"fieldname": "armo_submitted_on", "fieldtype": "Datetime", "label": "Submitted On", "insert_after": "armo_source_estimation",
 				**_ro(no_copy=1)},
+			{"fieldname": "armo_sample_count", "fieldtype": "Int", "label": "Sample Requests", "insert_after": "armo_submitted_on", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_cost_total", "fieldtype": "Currency", "label": "Total Sample Cost", "insert_after": "armo_sample_count", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_recovery_status", "fieldtype": "Select", "label": "Sample Margin Status",
+				"options": "\nNot Applicable\nCovered\nMargin Shortfall\nOverridden",
+				"insert_after": "armo_sample_cost_total", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_margin_note", "fieldtype": "Small Text", "label": "Sample Margin Note",
+				"insert_after": "armo_sample_recovery_status", **_ro(no_copy=1)},
 		],
 		"Quotation Item": [
 			{"fieldname": "armo_section", "fieldtype": "Section Break", "label": "Armoplast", "collapsible": 1, "insert_after": _last_field("Quotation Item")},
@@ -82,6 +91,13 @@ def custom_field_definitions():
 				"options": "\nWork Order Not Created\nPartially Created\nWork Order Created",
 				"default": "Work Order Not Created", "in_standard_filter": 1, "in_list_view": 1,
 				"insert_after": "armo_source_estimation", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_count", "fieldtype": "Int", "label": "Sample Requests", "insert_after": "armo_wo_status", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_cost_total", "fieldtype": "Currency", "label": "Total Sample Cost", "insert_after": "armo_sample_count", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_recovery_status", "fieldtype": "Select", "label": "Sample Margin Status",
+				"options": "\nNot Applicable\nCovered\nMargin Shortfall\nOverridden",
+				"insert_after": "armo_sample_cost_total", **_ro(no_copy=1)},
+			{"fieldname": "armo_sample_margin_note", "fieldtype": "Small Text", "label": "Sample Margin Note",
+				"insert_after": "armo_sample_recovery_status", **_ro(no_copy=1)},
 		],
 		"Sales Order Item": [
 			{"fieldname": "armo_section", "fieldtype": "Section Break", "label": "Armoplast", "collapsible": 1, "insert_after": _last_field("Sales Order Item")},
@@ -91,6 +107,22 @@ def custom_field_definitions():
 		"Work Order": [
 			{"fieldname": "armo_production_draft", "fieldtype": "Long Text", "label": "Armoplast Production Draft",
 				"hidden": 1, "insert_after": _last_field("Work Order"), **_ro(no_copy=1)},
+		],
+		"Material Request": [
+			{"fieldname": "armo_sample_request", "fieldtype": "Link", "options": "Armoplast Sample Request", "label": "Sample Request",
+				"insert_after": _last_field("Material Request"), **_ro(no_copy=1)},
+		],
+		"Stock Entry": [
+			{"fieldname": "armo_sample_request", "fieldtype": "Link", "options": "Armoplast Sample Request", "label": "Sample Request",
+				"insert_after": _last_field("Stock Entry"), **_ro(no_copy=1)},
+		],
+		"Delivery Note": [
+			{"fieldname": "armo_sample_request", "fieldtype": "Link", "options": "Armoplast Sample Request", "label": "Sample Request",
+				"insert_after": _last_field("Delivery Note"), **_ro(no_copy=1)},
+		],
+		"Sales Invoice": [
+			{"fieldname": "armo_sample_request", "fieldtype": "Link", "options": "Armoplast Sample Request", "label": "Sample Request",
+				"insert_after": _last_field("Sales Invoice"), **_ro(no_copy=1)},
 		],
 	}
 
@@ -128,6 +160,7 @@ def ensure_settings_defaults():
 		"scope_change_policy": "Auto",
 		"rounding_method": "Nearest",
 		"quotation_validity_days": 30,
+		"default_min_net_margin_after_sample": 15,
 	}
 	if not s.rate_price_list and frappe.db.exists("Price List", "Standard Buying"):
 		defaults["rate_price_list"] = "Standard Buying"
@@ -157,12 +190,48 @@ def ensure_settings_defaults():
 			existing_rate = frappe.db.get_value("Workstation", target_ws, "hour_rate") or 0
 			if existing_rate:
 				defaults[rate_field] = existing_rate
+	if (
+		not s.default_sample_service_item
+		or frappe.db.get_value("Item", s.default_sample_service_item, "disabled")
+	):
+		if frappe.db.exists("Item", {"name": "Sample", "disabled": 0}):
+			s.default_sample_service_item = "Sample"
+			changed = True
+		else:
+			if not frappe.db.exists("Item", "ARM-SAMPLE"):
+				ig = (
+					"Samples"
+					if frappe.db.exists("Item Group", "Samples")
+					else frappe.db.get_value("Item Group", {"is_group": 0}, "name") or "All Item Groups"
+				)
+				uom = s.default_stock_uom or defaults.get("default_stock_uom") or "Nos"
+				frappe.get_doc(
+					{
+						"doctype": "Item",
+						"item_code": "ARM-SAMPLE",
+						"item_name": "Sample Prototype / Charge",
+						"item_group": ig,
+						"stock_uom": uom,
+						"is_stock_item": 0,
+						"is_sales_item": 1,
+						"is_purchase_item": 0,
+						"disabled": 0,
+					}
+				).insert(ignore_permissions=True)
+			s.default_sample_service_item = "ARM-SAMPLE"
+			changed = True
 	for k, v in defaults.items():
 		if not s.get(k):
 			s.set(k, v)
 			changed = True
 	# Check fields added after first install get their default once
-	for field, value in (("show_currency_code", 1), ("auto_import_requirements", 1)):
+	for field, value in (
+		("show_currency_code", 1),
+		("auto_import_requirements", 1),
+		("enable_salesperson_sample_plan", 0),
+		("enable_sample_margin_guard", 0),
+		("enforce_so_margin_coverage", 0),
+	):
 		if not frappe.db.sql("select 1 from `tabSingles` where doctype='Armoplast Estimation Settings' and field=%s", field):
 			s.set(field, value)
 			changed = True
@@ -194,7 +263,7 @@ def ensure_series():
 	from armoplast.estimation.settings import get_settings
 
 	frappe.clear_document_cache("Armoplast Estimation Settings", "Armoplast Estimation Settings")
-	ensure_series_rows([get_settings().item_code_series, "ARM-EST-.YYYY.-"])
+	ensure_series_rows([get_settings().item_code_series, "ARM-EST-.YYYY.-", "ARM-SMP-.YYYY.-"])
 
 
 def after_migrate():

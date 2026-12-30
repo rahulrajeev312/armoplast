@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ doc_title }} — {{ doc_ref }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 8mm 11mm 20mm 11mm;
+  }
+
+  .print-format {
+    margin-top: 8mm;
+    margin-bottom: 20mm;
+    margin-left: 11mm;
+    margin-right: 11mm;
+    padding: 0 !important;
+    max-width: none !important;
+    font-size: 8.5pt;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: #FFFFFF;
+    color: #141311;
+    font-family: Arial, "Liberation Sans", sans-serif;
+  }
+
+  {% if not for_pdf %}
+  .ap-toolbar {
+    max-width: 190mm;
+    margin: 6mm auto 2mm;
+    padding: 0 2mm;
+    font-family: Arial, sans-serif;
+    font-size: 10pt;
+  }
+  .ap-toolbar a {
+    color: #141311;
+    text-decoration: underline;
+    margin-right: 12px;
+    cursor: pointer;
+  }
+  .ap-toolbar a.is-muted {
+    color: #5E5A53;
+    text-decoration: none;
+    border: 1px solid #D9D4CC;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 8.5pt;
+  }
+  .ap-toolbar a.is-muted:hover {
+    border-color: #141311;
+    color: #141311;
+  }
+  .ap-screen-wrap {
+    max-width: 190mm;
+    margin: 0 auto 14mm;
+    padding: 4mm 2mm;
+  }
+  @media print {
+    .no-print { display: none !important; }
+    .ap-screen-wrap { max-width: none; margin: 0; padding: 0; }
+  }
+  {% endif %}
+
+  {% if font_face_css %}
+  {{ font_face_css }}
+  {% endif %}
+
+  .aq, .aq * { box-sizing: border-box; }
+  .aq {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 7.8pt !important;
+    line-height: 1.35 !important;
+    color: #141311 !important;
+    background: #FFFFFF;
+  }
+  .aq p { margin: 0 !important; }
+  .aq table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .aq td, .aq th { vertical-align: top !important; padding: 0 !important; }
+
+  .aq .t-display {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.02em !important;
+    line-height: 1.05 !important;
+  }
+  .aq .t-label {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 5.6pt !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.08em !important;
+    color: #5E5A53 !important;
+    line-height: 1.25 !important;
+  }
+  .aq .t-mono {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 7.5pt !important;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .aq .t-strong { font-weight: 700 !important; }
+  .aq .t-muted { color: #5E5A53 !important; }
+  .aq .num { text-align: right !important; }
+
+  /* Masthead */
+  .aq .masthead td { vertical-align: bottom !important; }
+  .aq .ap-logo { display: block; width: 31mm; height: auto; }
+  .aq .doc-title { font-size: 15.5pt !important; text-align: right !important; white-space: nowrap; }
+  .aq .doc-ref {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 8pt !important;
+    font-weight: 700 !important;
+    text-align: right !important;
+    margin-top: 1mm !important;
+    letter-spacing: 0.03em !important;
+  }
+  .aq .status-flag {
+    display: inline-block;
+    border: 1px solid #141311;
+    padding: 0.6mm 1.4mm !important;
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 5.6pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    margin-bottom: 1.2mm !important;
+  }
+
+  /* Dividers & spacers */
+  .aq .rule { border-top: 1px solid #141311; height: 0; margin: 0 !important; }
+  .aq .rule-soft { border-top: 1px solid #D9D4CC; height: 0; margin: 0 !important; }
+  .aq .gap-xs { height: 0.8mm; }
+  .aq .gap-s { height: 1.5mm; }
+  .aq .gap-m { height: 2mm; }
+  .aq .gap-l { height: 2.5mm; }
+
+  /* Key facts row */
+  .aq .facts td { padding: 1.6mm 2.4mm 1.6mm 0 !important; width: 25%; }
+  .aq .facts td:last-child { padding-right: 0 !important; }
+  .aq .facts .t-label { margin-bottom: 0.5mm !important; }
+  .aq .facts .t-mono { font-size: 7.8pt !important; font-weight: 700 !important; white-space: normal; word-wrap: break-word; }
+
+  /* Brief / customer band */
+  .aq .brief { background: #F2EFEA; border: 0; }
+  .aq .brief td { padding: 1.8mm 2.4mm !important; border-right: 1px solid #D9D4CC; width: 25%; }
+  .aq .brief td.last { border-right: 0; }
+  .aq .brief .t-label { margin-bottom: 0.5mm !important; }
+  .aq .brief .val { font-size: 7.8pt !important; font-weight: 700 !important; line-height: 1.3 !important; word-wrap: break-word; }
+
+  /* Section header */
+  .aq .section { page-break-inside: avoid; }
+  .aq .sec-head td { padding-top: 1.4mm !important; padding-bottom: 0.6mm !important; vertical-align: baseline !important; }
+  .aq .sec-title { font-size: 9.8pt !important; }
+
+  /* Item Header Block (open editorial rules, matching Quotation / PO) */
+  .aq .item-box {
+    border: 0;
+    margin-top: 2mm !important;
+    background: #FFFFFF;
+  }
+  .aq .item-head-table { background: #F2EFEA; border-bottom: 1px solid #D9D4CC; page-break-inside: avoid; }
+  .aq .item-head-table td { padding: 1.6mm 2.4mm !important; border-bottom: 0; }
+  .aq .item-title-line { font-weight: 700 !important; font-size: 8.4pt !important; color: #141311; }
+  .aq .item-desc-box { padding: 1.5mm 2.4mm !important; border-bottom: 1px solid #D9D4CC; page-break-inside: avoid; }
+  .aq .item-desc, .aq .item-desc p, .aq .item-desc span, .aq .item-desc div {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 7.3pt !important;
+    line-height: 1.32 !important;
+    color: #5E5A53 !important;
+  }
+  .aq .item-desc p { margin: 0 0 0.4mm !important; }
+  .aq .item-desc p:last-child { margin-bottom: 0 !important; }
+  .aq .item-desc ul, .aq .item-desc ol { margin: 0.4mm 0 0.4mm 3.5mm !important; padding: 0 !important; }
+  .aq .item-desc strong, .aq .item-desc b { font-weight: 700 !important; color: #141311 !important; }
+
+  /* Items / BOM / Operations table */
+  .aq .items { margin-top: 1.2mm !important; }
+  .aq .items thead { display: table-header-group; }
+  .aq .items tr { page-break-inside: avoid; }
+  .aq .items th {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 5.6pt !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.08em !important;
+    color: #5E5A53 !important;
+    text-align: left !important;
+    padding: 1mm 1.6mm !important;
+    border-bottom: 1px solid #141311;
+  }
+  .aq .items th:first-child, .aq .items td:first-child { padding-left: 0 !important; }
+  .aq .items th:last-child, .aq .items td:last-child { padding-right: 0 !important; }
+  .aq .items th.num { text-align: right !important; padding-left: 1.6mm !important; }
+  .aq .items td {
+    padding: 1.2mm 1.6mm !important;
+    border-bottom: 1px solid #D9D4CC;
+  }
+  .aq .items td.num { padding-left: 1.6mm !important; }
+  .aq .items tbody tr.last td { border-bottom: 1px solid #141311; }
+  .aq .items .c-idx { width: 7mm; }
+  .aq .items .c-qty { width: 19mm; }
+  .aq .items .c-actual { width: 19mm; }
+  .aq .items .c-uom { width: 15mm; }
+
+  .aq table.inner-bom { margin-top: 0 !important; }
+  .aq table.inner-bom th:first-child, .aq table.inner-bom td:first-child { padding-left: 0 !important; }
+  .aq table.inner-bom th:last-child, .aq table.inner-bom td:last-child { padding-right: 0 !important; }
+  .aq table.inner-bom tbody tr.last td { border-bottom: 1px solid #141311 !important; }
+
+  /* Operations table alignment & total bar */
+  .aq table.items.ops-table th:first-child, .aq table.items.ops-table td:first-child { padding-left: 2mm !important; }
+  .aq table.items.ops-table th:last-child, .aq table.items.ops-table td:last-child { padding-right: 2mm !important; }
+  .aq table.items.ops-table tbody tr.last td { border-bottom: 0 !important; }
+  .aq table.items tr.ops-total td {
+    background: #141311;
+    color: #FFFFFF !important;
+    border-bottom: 0 !important;
+    padding: 1.6mm 1.6mm !important;
+    font-weight: 700 !important;
+  }
+  .aq table.items.ops-table tr.ops-total td:first-child { padding-left: 2mm !important; }
+  .aq table.items.ops-table tr.ops-total td.num { padding-right: 1.6mm !important; }
+  .aq table.items.ops-table tr.ops-total td:last-child { padding-right: 2mm !important; }
+  .aq .ops-total .t-label { color: #D9D4CC !important; }
+
+  /* Sign-off lines */
+  .aq .sign td { width: 33.33%; padding: 4.2mm 4.8mm 0 0 !important; }
+  .aq .sign td.last { padding-right: 0 !important; }
+  .aq .sign .line { border-top: 1px solid #141311; padding-top: 1mm !important; }
+
+  /* Footer */
+  #footer-html .aq-foot, .aq-foot {
+    font-family: "Lato", Arial, "Liberation Sans", sans-serif !important;
+    font-size: 6.2pt !important;
+    letter-spacing: 0.05em !important;
+    text-transform: uppercase !important;
+    color: #5E5A53 !important;
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: {% if for_pdf %}0{% else %}6mm{% endif %};
+  }
+  .aq-foot td { border-top: 1px solid #141311; padding: 1.2mm 0 0 !important; vertical-align: top !important; }
+  .aq-foot td.r { text-align: right !important; }
+  .aq-foot .legal { text-transform: none !important; letter-spacing: 0.02em !important; border-top: 0 !important; padding-top: 0.6mm !important; }
+
+  {% if for_pdf %}
+  .visible-pdf { display: block !important; }
+  {% else %}
+  .visible-pdf { display: block; }
+  {% endif %}
+</style>
+</head>
+<body>
+{% if not for_pdf %}
+<div class="ap-toolbar no-print">
+  <a onclick="window.print()">Print</a>
+  <a href="{{ pdf_url }}">Get PDF</a>
+  {% if has_sales_order and so_wo_count > 1 and toggle_url %}
+    <a class="is-muted" href="{{ toggle_url }}">
+      {% if scope == "sales_order" %}
+        {{ _("Showing All {0} Sales Order Items · Switch to {1} Only").format(so_wo_count, primary_work_order) }}
+      {% else %}
+        {{ _("Showing {0} Only · Show All {1} Sales Order Items").format(primary_work_order, so_wo_count) }}
+      {% endif %}
+    </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="ap-screen-wrap">
+<div class="aq-sheet">
+<div class="aq">
+
+  {# 1. MASTHEAD #}
+  <table class="masthead">
+    <tr>
+      <td style="width:42%">
+        {% if logo_src %}
+          <img class="ap-logo" src="{{ logo_src }}" alt="Armoplast">
+        {% else %}
+          <div class="t-display" style="font-size:18pt">ARMOPLAST</div>
+        {% endif %}
+        {% if company.is_joinery %}
+          <div class="t-label" style="margin-top:2.2mm">Wood &amp; Joinery</div>
+        {% endif %}
+      </td>
+      <td style="width:58%; text-align:right">
+        {% if status_flag %}
+          <div class="status-flag">{{ status_flag }}</div>
+        {% endif %}
+        <div class="t-display doc-title">{{ doc_title }}</div>
+        <div class="doc-ref">{{ doc_ref }}</div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="gap-m"></div>
+  <div class="rule"></div>
+
+  {# 2. BASIC DETAILS ROW 1: SALES ORDER / OPPORTUNITY / ESTIMATION / SALES PERSON #}
+  <table class="facts">
+    <tr>
+      <td>
+        <div class="t-label">{{ _("Sales Order") }}</div>
+        <div class="val t-mono">{{ facts.sales_order }}</div>
+      </td>
+      <td>
+        <div class="t-label">{{ _("Opportunity No.") }}</div>
+        <div class="val t-mono">{{ facts.opportunity }}</div>
+      </td>
+      <td>
+        <div class="t-label">{{ _("Estimation Sheet") }}</div>
+        <div class="val t-mono">{{ facts.estimation }}</div>
+      </td>
+      <td>
+        <div class="t-label">{{ _("Sales Person") }}</div>
+        <div class="val t-mono">{{ facts.sales_person }}</div>
+      </td>
+    </tr>
+  </table>
+
+  {# 3. BRIEF BAND: CUSTOMER / PLAN START / PLAN END / DELIVERY TARGET #}
+  <table class="brief">
+    <tr>
+      <td>
+        <div class="t-label">{{ _("Customer") }}</div>
+        <div class="val">{{ facts.customer_name }}</div>
+      </td>
+      <td>
+        <div class="t-label">{{ _("Plan Start") }}</div>
+        <div class="val t-mono">{{ facts.plan_start }}</div>
+      </td>
+      <td>
+        <div class="t-label">{{ _("Plan End") }}</div>
+        <div class="val t-mono">{{ facts.plan_end }}</div>
+      </td>
+      <td class="last">
+        <div class="t-label">{{ _("Delivery Target") }}</div>
+        <div class="val t-mono">{{ facts.delivery_date }}</div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="gap-l"></div>
+
+  {# 4. ITEM DESCRIPTION + BOM RAW MATERIALS (ITEM BY ITEM) #}
+  <div class="rule"></div>
+  <table class="sec-head">
+    <tr>
+      <td><span class="t-display sec-title">{{ _("Production Items & Raw Materials (As Per BOM)") }}</span></td>
+      <td class="num"><span class="t-label">{{ items | length }} {{ _("Item(s)") }}</span></td>
+    </tr>
+  </table>
+
+  {% for it in items %}
+  <div class="item-box">
+    <table class="item-head-table">
+      <tr>
+        <td style="width:58%">
+          <div class="t-label">{{ _("Item") }} {{ it.idx }} · {{ it.work_order }}</div>
+          <div class="item-title-line">{{ it.item_name }}</div>
+          {% if it.item_code and it.item_code != it.item_name %}
+            <div class="t-label" style="margin-top:0.4mm">{{ it.item_code }}{% if it.bom_no and it.bom_no != "—" %} · BOM: {{ it.bom_no }}{% endif %}</div>
+          {% elif it.bom_no and it.bom_no != "—" %}
+            <div class="t-label" style="margin-top:0.4mm">BOM: {{ it.bom_no }}</div>
+          {% endif %}
+        </td>
+        <td style="width:24%">
+          <div class="t-label">{{ _("Schedule") }}</div>
+          <div class="t-mono" style="font-size:6.8pt!important;white-space:normal">{{ it.planned_start }}<br>to {{ it.planned_end }}</div>
+        </td>
+        <td class="num" style="width:18%">
+          <div class="t-label">{{ _("Order Qty") }}</div>
+          <div class="t-mono t-strong" style="font-size:8.4pt!important">{{ "{:g}".format(it.qty) }} {{ it.uom }}</div>
+        </td>
+      </tr>
+    </table>
+
+    {% if it.description and (it.description | striptags | trim) %}
+    <div class="item-desc-box">
+      <div class="t-label" style="margin-bottom:0.8mm">{{ _("Specification / Description") }}</div>
+      <div class="item-desc">{{ it.description }}</div>
+    </div>
+    {% endif %}
+
+    {% if it.raw_materials %}
+    <table class="items inner-bom">
+      <thead>
+        <tr>
+          <th class="c-idx">#</th>
+          <th>{{ _("Raw Material (As Per BOM)") }}</th>
+          <th class="c-uom">{{ _("Unit") }}</th>
+          <th class="num c-qty">{{ _("Qty (BOM)") }}</th>
+          <th class="num c-actual">{{ _("Actual Qty") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rm in it.raw_materials %}
+        <tr class="{{ 'last' if loop.last else '' }}">
+          <td class="t-mono t-muted">{{ rm.idx }}</td>
+          <td>
+            <span class="t-strong">{{ rm.item_name }}</span>
+            {% if rm.item_code and rm.item_code != rm.item_name %}
+              <span class="t-label" style="margin-left:2mm">{{ rm.item_code }}</span>
+            {% endif %}
+          </td>
+          <td class="t-mono t-muted">{{ rm.uom }}</td>
+          <td class="num t-mono t-strong">{{ "{:g}".format(rm.qty) }}</td>
+          <td class="num t-mono t-strong">{% if rm.actual_qty is not none %}{{ "{:g}".format(rm.actual_qty) }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding:2mm 2.8mm; font-size:7pt; color:#5E5A53;">{{ _("No BOM raw materials linked.") }}</div>
+    {% endif %}
+  </div>
+  {% endfor %}
+
+  <div class="gap-l"></div>
+
+  {# 5. CONSOLIDATED JOB CARDS / OPERATIONS SUMMARY #}
+  <div class="section">
+    <div class="rule"></div>
+    <table class="sec-head">
+      <tr>
+        <td><span class="t-display sec-title">{{ _("Operations & Job Cards Summary") }}</span></td>
+        <td class="num"><span class="t-label">{{ operations_summary | length }} {{ _("Consolidated Operation(s)") }}</span></td>
+      </tr>
+    </table>
+
+    {% if operations_summary %}
+    <table class="items ops-table">
+      <thead>
+        <tr>
+          <th class="c-idx" style="width:5%">#</th>
+          <th style="width:24%">{{ _("Operation") }}</th>
+          <th style="width:21%">{{ _("Workstation") }}</th>
+          <th style="width:22%">{{ _("Job Card / Scope") }}</th>
+          <th class="num" style="width:14%">{{ _("Total Time (Hrs)") }}</th>
+          <th class="num" style="width:14%">{{ _("Total Time (H:M)") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for op in operations_summary %}
+        <tr class="{{ 'last' if loop.last else '' }}">
+          <td class="t-mono t-muted">{{ op.idx }}</td>
+          <td class="t-strong">{{ op.operation }}</td>
+          <td class="t-muted" style="font-size:7.2pt">{{ op.workstations }}</td>
+          <td class="t-mono t-muted" style="font-size:6.8pt!important;white-space:normal">{{ op.job_cards }}</td>
+          <td class="num t-mono t-strong">{{ op.planned_hrs }}</td>
+          <td class="num t-mono">{{ op.planned_dur }}</td>
+        </tr>
+        {% endfor %}
+        <tr class="ops-total">
+          <td colspan="4"><span class="t-label">{{ _("Total Consolidated Operation Time") }}</span></td>
+          <td class="num t-mono">{{ total_planned_hrs }}</td>
+          <td class="num t-mono">{{ total_planned_dur }}</td>
+        </tr>
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding:2.4mm 0; font-size:7.4pt; color:#5E5A53;">{{ _("No operations or Job Cards recorded.") }}</div>
+    {% endif %}
+  </div>
+
+  <div class="gap-l"></div>
+
+  {# 6. SHOP FLOOR SIGN-OFF #}
+  <div class="section">
+    <div class="rule"></div>
+    <table class="sec-head"><tr><td><span class="t-display sec-title">{{ _("Production Sign-Off") }}</span></td></tr></table>
+    <table class="sign">
+      <tr>
+        <td><div class="line"><span class="t-label">{{ _("Production Planner") }}</span></div></td>
+        <td><div class="line"><span class="t-label">{{ _("Production Supervisor") }}</span></div></td>
+        <td class="last"><div class="line"><span class="t-label">{{ _("Quality / Dispatch Check") }}</span></div></td>
+      </tr>
+    </table>
+  </div>
+
+</div>
+</div>
+</div>
+
+{% if not for_pdf %}
+<div class="ap-screen-wrap" style="margin-top:0">
+{% endif %}
+<div id="footer-html" class="visible-pdf">
+  <table class="aq-foot letter-head-footer">
+    <tr>
+      <td style="width:34%">{{ company.footer_tagline }}</td>
+      <td style="width:33%">{{ doc_ref }}</td>
+      <td class="r" style="width:33%">
+        {% if for_pdf %}
+          {{ _("Page") }} <span class="page"></span> / <span class="topage"></span>
+        {% else %}
+          {{ _("Printed") }} {{ printed_on }}
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td colspan="3" class="legal">
+        {{ _("Issued by") }} {{ company.name }}{% if company.tax_id %} · TRN {{ company.tax_id }}{% endif %}{% if company.website %} · {{ company.website }}{% endif %}
+      </td>
+    </tr>
+  </table>
+</div>
+{% if not for_pdf %}
+</div>
+{% endif %}
+</body>
+</html>

@@ -415,6 +415,99 @@ class TestGeneration(ArmoplastTestBase):
 		self.assertEqual(frappe.db.count("BOM"), boms_before)
 		self.assertEqual(frappe.db.get_value(EST, rev["name"], "status"), "Ready")
 
+	def test_12f_manual_amendment_chain_is_cancelled_and_amended(self):
+		est = self.save(self.walnut_payload(finish="Koa"))
+		r = self.generate(est["name"])
+		q1 = frappe.get_doc("Quotation", r["quotation"])
+		q1.submit()
+		q1.flags.armo_allow_direct_cancel = True
+		q1.cancel()
+		q1_manual = frappe.copy_doc(q1)
+		q1_manual.docstatus = 0
+		q1_manual.status = "Draft"
+		q1_manual.amended_from = q1.name
+		q1_manual.insert()
+		q1_manual.submit()
+
+		rev = self.revise(est["name"], handles=7)
+		self.assertFalse(rev.get("quotation"))
+		pv = api.get_generation_preview(rev["name"])
+		self.assertEqual((pv["quotation"]["action"], pv["quotation"]["previous"]), (generation.Q_AMEND, q1_manual.name))
+
+		r2 = self.generate(rev["name"])
+		self.assertEqual(r2["quotation_action"], generation.Q_AMEND)
+		self.assertEqual(r2["previous_quotation"], q1_manual.name)
+		self.assertEqual(r2["quotation"], q1_manual.name[:-2] + "-2")
+		self.assertEqual(frappe.db.get_value("Quotation", q1_manual.name, "docstatus"), 2)
+		self.assertEqual(frappe.db.get_value("Quotation", r2["quotation"], "amended_from"), q1_manual.name)
+
+	def test_12g_requirement_info_exposes_generated_estimation_and_draft_manual_amendment(self):
+		from armoplast.estimation.requirements import requirement_form_info
+
+		est = self.save(self.walnut_payload(finish="Ash"))
+		r = self.generate(est["name"])
+		info = requirement_form_info(self.opp_customer)
+		self.assertEqual(info.get("generated_estimation"), est["name"])
+
+		q1 = frappe.get_doc("Quotation", r["quotation"])
+		q1.submit()
+		q1.flags.armo_allow_direct_cancel = True
+		q1.cancel()
+		q_draft = frappe.copy_doc(q1)
+		q_draft.docstatus = 0
+		q_draft.status = "Draft"
+		q_draft.amended_from = q1.name
+		q_draft.insert()
+
+		rev = self.revise(est["name"], handles=8)
+		r2 = self.generate(rev["name"])
+		self.assertEqual((r2["quotation_action"], r2["quotation"]), (generation.Q_UPDATE, q_draft.name))
+
+	def test_12h_draft_sales_order_allows_cancel_and_amend(self):
+		from erpnext.selling.doctype.quotation.quotation import make_sales_order
+
+		est = self.save(self.walnut_payload(finish="Teak"))
+		r = self.generate(est["name"])
+		q = frappe.get_doc("Quotation", r["quotation"])
+		q.submit()
+		draft_so = make_sales_order(q.name)
+		draft_so.delivery_date = add_days(nowdate(), 30)
+		draft_so.insert()
+		self.assertEqual(draft_so.docstatus, 0)
+
+		rev = self.revise(est["name"], handles=9)
+		r2 = self.generate(rev["name"])
+		self.assertEqual(r2["quotation_action"], generation.Q_AMEND)
+		self.assertEqual(r2["quotation"], q.name + "-1")
+		self.assertEqual(frappe.db.get_value("Quotation", q.name, "docstatus"), 2)
+
+	def test_12i_direct_quotation_cancel_blocked_for_estimation_quotation(self):
+		est = self.save(self.walnut_payload(finish="Cedar"))
+		r = self.generate(est["name"])
+		q = frappe.get_doc("Quotation", r["quotation"])
+		q.submit()
+
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			q.cancel()
+		self.assertIn("New Revision", str(ctx.exception))
+		self.assertEqual(frappe.db.get_value("Quotation", q.name, "docstatus"), 1)
+
+		# standalone Quotation without Smart Estimation can still be cancelled directly
+		plain_q = frappe.copy_doc(q)
+		plain_q.armo_source_estimation = None
+		plain_q.docstatus = 0
+		plain_q.status = "Draft"
+		plain_q.insert()
+		plain_q.submit()
+		plain_q.cancel()
+		self.assertEqual(plain_q.docstatus, 2)
+
+		# revision generation in Smart Estimation cancels & amends it properly
+		rev = self.revise(est["name"], handles=10)
+		r2 = self.generate(rev["name"])
+		self.assertEqual(r2["quotation_action"], generation.Q_AMEND)
+		self.assertEqual(frappe.db.get_value("Quotation", q.name, "docstatus"), 2)
+
 	def test_14_quote_lines_match_estimation(self):
 		ps = [line(quote_qty=q, finish=f, image="/files/demo-drawing.png" if f == "Oak" else None)
 			for q, f in ((5, "Oak"), (7, "Pine"), (9, "Maple"))]
@@ -568,22 +661,11 @@ class TestManufacturingHandoff(ArmoplastTestBase):
 		self.assertEqual((so.items[0].bom_no, so.items[0].armo_bom_no), (quoted_bom, quoted_bom))
 		self.assertEqual(so.armo_source_estimation, est["name"])
 
-		# revise with a changed scope after the order exists -> new Item (item has an order), old order untouched
-		rev = api.create_new_estimation_revision(est["name"])
-		pl = {k: rev[k] for k in ("name", "modified", "opportunity")}
-		pl["products"] = rev["products"]
-		pl["materials"] = [dict(m, qty=5) if m["item_code"] == "DEMO-RM-HANDLE" else m for m in rev["materials"]]
-		pl["operations"] = rev["operations"]
-		self.save(pl)
-		r2 = self.generate(rev["name"])
-		self.assertEqual(r2["lines"][0]["action"], generation.NEW_ITEM)
-		self.assertNotEqual(r2["items"], r["items"])
-		# the ordered Quotation cannot be cancelled -> left as is, a separate new Quotation is created
-		self.assertEqual(r2["quotation_action"], generation.Q_CREATE)
-		self.assertNotEqual(r2["quotation"], r["quotation"])
-		self.assertEqual(frappe.db.get_value("Quotation", r["quotation"], "docstatus"), 1)
-		self.assertTrue(any("Sales Order" in w for w in r2["warnings"]))
-		self.assertEqual(frappe.db.get_value("Sales Order Item", so.items[0].name, "bom_no"), quoted_bom)
+		# ordered Quotation blocks creating a new revision until the Sales Order is cancelled
+		with self.assertRaises(frappe.ValidationError) as ctx:
+			api.create_new_estimation_revision(est["name"])
+		self.assertIn("cancel the Sales Order", str(ctx.exception))
+		self.assertEqual(frappe.db.get_value(EST, est["name"], "status"), "Generated")
 
 		# Work Order from the SO line uses the quoted BOM, not an arbitrary default
 		# someone later makes a different default BOM for the same Item
@@ -609,6 +691,24 @@ class TestManufacturingHandoff(ArmoplastTestBase):
 		bad.bom_no = other.name
 		with self.assertRaises(frappe.ValidationError):
 			bad.insert()
+
+	def test_13c_ordered_quotation_blocks_revision_until_sales_order_cancelled(self):
+		est = self.save(self.walnut_payload(finish="Chestnut"))
+		r = self.generate(est["name"])
+		rev = api.create_new_estimation_revision(est["name"])  # created while Quotation was still Draft
+
+		so = self.order(r["quotation"])
+		# pre-existing Draft revision cannot generate while Quotation is ordered
+		with self.assertRaises(generation.GenerationBlocked) as ctx:
+			self.generate(rev["name"])
+		self.assertIn("cancel the Sales Order", str(ctx.exception))
+
+		# cancelling the Sales Order unblocks Cancel & Amend revision generation
+		so.reload()
+		so.cancel()
+		r2 = self.generate(rev["name"])
+		self.assertEqual(r2["quotation_action"], generation.Q_AMEND)
+		self.assertEqual(frappe.db.get_value("Quotation", r["quotation"], "docstatus"), 2)
 
 	def test_13b_sales_order_row_bom_is_pinned(self):
 		est = self.save(self.walnut_payload(finish="Birch"))

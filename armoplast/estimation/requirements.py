@@ -177,11 +177,13 @@ def opportunity_before_validate(doc, method=None):
 
 @frappe.whitelist()
 def requirement_form_info(opportunity=None):
-	"""For the Opportunity form: allowed item groups and the open estimation (if the user can see it)."""
+	"""For the Opportunity form: allowed item groups, open estimation, and latest generated estimation."""
 	if opportunity:
 		frappe.has_permission("Opportunity", "read", opportunity, throw=True)
-	out = {"item_groups": get_settings().allowed_item_groups, "open_estimation": None}
+	out = {"item_groups": get_settings().allowed_item_groups, "open_estimation": None, "generated_estimation": None}
 	if opportunity and frappe.has_permission("Armoplast Estimation", "read"):
 		out["open_estimation"] = frappe.db.get_value("Armoplast Estimation",
 			{"opportunity": opportunity, "status": ["in", ["Draft", "Ready"]]}, "name", order_by="modified desc")
+		out["generated_estimation"] = frappe.db.get_value("Armoplast Estimation",
+			{"opportunity": opportunity, "status": "Generated"}, "name", order_by="modified desc")
 	return out

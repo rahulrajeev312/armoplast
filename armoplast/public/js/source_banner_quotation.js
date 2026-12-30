@@ -7,6 +7,7 @@ frappe.ui.form.on("Quotation", {
 			const link = (n) => `<a href="/app/smart-estimation/${encodeURIComponent(n)}">${frappe.utils.escape_html(n)}</a>`;
 			let html = __("Created from Smart Estimation {0} (Rev {1}) for {2}", [link(r.name), r.revision, frappe.utils.escape_html(r.customer_name || "")]);
 			if (r.latest) html += " · " + __("Latest revision: {0}", [link(r.latest)]);
+			if (frm.doc.docstatus === 1) html += " · " + __("Use New Revision in Smart Estimation instead of cancelling directly.");
 			frm.dashboard.set_headline_alert(html, r.latest ? "orange" : "blue");
 		});
 		frm.add_custom_button(__("Smart Estimation"), () => frappe.set_route("smart-estimation", frm.doc.armo_source_estimation), __("View"));
